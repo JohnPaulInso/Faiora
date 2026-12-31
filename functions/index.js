@@ -161,103 +161,105 @@ exports.sendTaskNotifications = functions.pubsub
         const now = new Date();
         const nowMs = now.getTime();
 
-        // Probe all possible collections the app uses
+        // (2026-07-13) Aggregate tasks per user across collections to block done pushes. Prev: per-collection loop
         const collections = ["tasks", "users", "userdata", "notes", "faiora_data", "user_metadata"];
+        const userDoneIds = new Map();
+        const userLatestTasks = new Map();
 
         for (const collName of collections) {
             let snapshot;
             try {
-                // COST GUARD: Limit how many user docs we read per collection
                 snapshot = await db.collection(collName).limit(MAX_USERS_PER_COLLECTION).get();
             } catch (err) {
-                continue; // Skip if collection doesn't exist
+                continue;
             }
 
             for (const userDoc of snapshot.docs) {
                 const userId = userDoc.id;
-                const data = userDoc.data();
+                const data = userDoc.data() || {};
+                if (!userDoneIds.has(userId)) userDoneIds.set(userId, new Set());
+                if (!userLatestTasks.has(userId)) userLatestTasks.set(userId, new Map());
+                const doneSet = userDoneIds.get(userId);
+                const taskMap = userLatestTasks.get(userId);
+
+                const rawTrash = data.quickTaskTrash || [];
+                const trashList = Array.isArray(rawTrash) ? rawTrash : Object.values(rawTrash || {});
+                for (const tr of trashList) {
+                    if (tr && tr.id) doneSet.add(String(tr.id));
+                }
+
                 const rawTasks = data.quickTasks || [];
-                // Handle both Array (legacy) and Map/Object (new) formats from Firestore
                 const taskList = Array.isArray(rawTasks) ? rawTasks : Object.values(rawTasks || {});
-
-                // Only process tasks that have due dates and aren't completed
-                // COST GUARD: Limit tasks per user to prevent excessive processing
-                // (2026-07-13) Exclude >=100% progress tasks from push. Prev: !t.completed
-                const pendingTasks = taskList.filter(
-                    (t) => t && t.dueDate && !t.completed && (t.progress === undefined || t.progress < 100)
-                ).slice(0, MAX_TASKS_PER_USER);
-
-                for (const task of pendingTasks) {
-                    // Use timezone-independent timestamp if available (new format)
-                    // Fallback to parsing strings (legacy/server-local format)
-                    const dueDateTime = new Date(`${task.dueDate}T${task.dueTime || "23:59"}`);
-                    const dueMsFromRef = isNaN(dueDateTime.getTime()) ? null : dueDateTime.getTime();
-                    
-                    const dueMs = task.dueTimestamp || dueMsFromRef;
-                    if (!dueMs) continue;
-
-                    const taskId = task.id;
-
-                    // --------------------------------------------------------
-                    // CHECK 1: At exact due time (within wide window for reliability)
-                    // --------------------------------------------------------
-                    const dueNotifId = `${userId}_${taskId}_due`;
-                    if (
-                        dueMs >= nowMs - 120000 &&
-                        dueMs <= nowMs + 30000
-                    ) {
-                        if (!(await wasAlreadySent(dueNotifId))) {
-                            const taskName = formatTitleCase(task.text);
-                            await sendPushToUser(
-                                userId,
-                                "Task Reminder! 🔥",
-                                `📌 Due Now: ${taskName}`,
-                                taskId
-                            );
-                            await markAsSent(dueNotifId);
-                        }
+                for (const t of taskList) {
+                    if (!t || !t.id) continue;
+                    const tid = String(t.id);
+                    const isDone = !!t.completed || !!t.completedAt || (t.progress !== undefined && Number(t.progress) >= 100) || !!t.deletedAt;
+                    if (isDone) {
+                        doneSet.add(tid);
+                        taskMap.delete(tid);
+                        continue;
                     }
-
-                    // --------------------------------------------------------
-                    // (2026-07-13) Set 24h & 1h notification stages. Prev: 9am day before & 2h
-                    // --------------------------------------------------------
-                    const oneHourBefore = dueMs - 60 * 60 * 1000;
-                    const oneHNotifId = `${userId}_${taskId}_1h`;
-                    if (
-                        oneHourBefore >= nowMs - 120000 &&
-                        oneHourBefore <= nowMs + 30000
-                    ) {
-                        if (!(await wasAlreadySent(oneHNotifId))) {
-                            const taskName = formatTitleCase(task.text);
-                            await sendPushToUser(
-                                userId,
-                                "Task Reminder! 🔥",
-                                `⏳ Due in 1hr: ${taskName}`,
-                                taskId
-                            );
-                            await markAsSent(oneHNotifId);
-                        }
+                    if (doneSet.has(tid)) continue;
+                    const prev = taskMap.get(tid);
+                    const curTs = Number(t.updatedAt || t.createdAt || 0);
+                    const prevTs = Number(prev?.updatedAt || prev?.createdAt || 0);
+                    if (!prev || curTs >= prevTs) {
+                        taskMap.set(tid, t);
                     }
+                }
+            }
+        }
 
-                    // --------------------------------------------------------
-                    // CHECK 3: 24 hours before due time (within wide window)
-                    // --------------------------------------------------------
-                    const twentyFourHoursBefore = dueMs - 24 * 60 * 60 * 1000;
-                    const twentyFourHNotifId = `${userId}_${taskId}_24h`;
-                    if (
-                        twentyFourHoursBefore >= nowMs - 120000 &&
-                        twentyFourHoursBefore <= nowMs + 30000
-                    ) {
-                        if (!(await wasAlreadySent(twentyFourHNotifId))) {
-                            const taskName = formatTitleCase(task.text);
-                            await sendPushToUser(
-                                userId,
-                                "Task Reminder! 🔥",
-                                `⚡ Due in 24hrs: ${taskName}`,
-                                taskId
-                            );
-                            await markAsSent(twentyFourHNotifId);
-                        }
+        for (const [userId, taskMap] of userLatestTasks.entries()) {
+            const doneSet = userDoneIds.get(userId) || new Set();
+            const pendingTasks = Array.from(taskMap.values())
+                .filter((t) => t && t.dueDate && !doneSet.has(String(t.id)) && !t.completed && (t.progress === undefined || Number(t.progress) < 100))
+                .slice(0, MAX_TASKS_PER_USER);
+
+            for (const task of pendingTasks) {
+                const dueDateTime = new Date(`${task.dueDate}T${task.dueTime || "23:59"}`);
+                const dueMsFromRef = isNaN(dueDateTime.getTime()) ? null : dueDateTime.getTime();
+                const dueMs = task.dueTimestamp || dueMsFromRef;
+                if (!dueMs) continue;
+
+                const taskId = task.id;
+                const rem = task.reminders;
+                const isStageOn = (stage) => {
+                    if (!rem) return stage !== "24h";
+                    if (Array.isArray(rem)) return rem.includes(stage);
+                    if (typeof rem === "object") return rem[stage] !== false;
+                    return true;
+                };
+
+                // CHECK 1: At exact due time
+                const dueNotifId = `${userId}_${taskId}_due`;
+                if (isStageOn("due") && dueMs >= nowMs - 120000 && dueMs <= nowMs + 30000) {
+                    if (!(await wasAlreadySent(dueNotifId))) {
+                        const taskName = formatTitleCase(task.text);
+                        await sendPushToUser(userId, "Task Reminder! 🔥", `📌 Due Now: ${taskName}`, taskId);
+                        await markAsSent(dueNotifId);
+                    }
+                }
+
+                // CHECK 2: 1 hour before
+                const oneHourBefore = dueMs - 60 * 60 * 1000;
+                const oneHNotifId = `${userId}_${taskId}_1h`;
+                if (isStageOn("1h") && oneHourBefore >= nowMs - 120000 && oneHourBefore <= nowMs + 30000) {
+                    if (!(await wasAlreadySent(oneHNotifId))) {
+                        const taskName = formatTitleCase(task.text);
+                        await sendPushToUser(userId, "Task Reminder! 🔥", `⏳ Due in 1hr: ${taskName}`, taskId);
+                        await markAsSent(oneHNotifId);
+                    }
+                }
+
+                // CHECK 3: 24 hours before
+                const twentyFourHoursBefore = dueMs - 24 * 60 * 60 * 1000;
+                const twentyFourHNotifId = `${userId}_${taskId}_24h`;
+                if (isStageOn("24h") && twentyFourHoursBefore >= nowMs - 120000 && twentyFourHoursBefore <= nowMs + 30000) {
+                    if (!(await wasAlreadySent(twentyFourHNotifId))) {
+                        const taskName = formatTitleCase(task.text);
+                        await sendPushToUser(userId, "Task Reminder! 🔥", `⚡ Due in 24hrs: ${taskName}`, taskId);
+                        await markAsSent(twentyFourHNotifId);
                     }
                 }
             }

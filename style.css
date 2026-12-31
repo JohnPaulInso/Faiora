@@ -1828,8 +1828,10 @@ body.dragging-image-active { cursor: grabbing !important; user-select: none !imp
     overflow: hidden;
 }
 
+/* (2026-07-13) Avoid transition:all on swipeable notepad rows. Prev: transition all */
 .qt-notepad-item {
-    transition: all 0.2s ease;
+    transition: background-color 0.15s ease, opacity 0.2s ease;
+    will-change: transform;
 }
 
 .qt-notepad-checkbox {

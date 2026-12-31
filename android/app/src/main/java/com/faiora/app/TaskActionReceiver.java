@@ -1,4 +1,4 @@
-// (2026-07-13) Background receiver for task notification actions. Prev: none
+// (2026-07-13) Background receiver with direct Firestore sync & Toast. Prev: queue only
 package com.faiora.app;
 
 import android.app.NotificationManager;
@@ -40,7 +40,7 @@ public class TaskActionReceiver extends BroadcastReceiver {
 
             NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
 
-            // (2026-07-13) Inline Add New task from notif reply. Prev: no add action
+            // (2026-07-13) Inline Add New adds directly in bg with system Toast. Prev: waited for open
             if ("add_new".equals(actionId)) {
                 android.os.Bundle results = androidx.core.app.RemoteInput.getResultsFromIntent(intent);
                 CharSequence typed = results != null ? results.getCharSequence("LocalNotificationRemoteInput") : null;
@@ -53,20 +53,19 @@ public class TaskActionReceiver extends BroadcastReceiver {
                 }
                 String text = typed != null ? typed.toString().trim() : "";
                 if (!text.isEmpty()) {
-                    SharedPreferences addSp = context.getSharedPreferences(PREFS_ACTIONS, Context.MODE_PRIVATE);
-                    JSONArray addArr;
-                    try {
-                        addArr = new JSONArray(addSp.getString(KEY_ACTIONS, "[]"));
-                    } catch (Exception e) {
-                        addArr = new JSONArray();
-                    }
-                    JSONObject addItem = new JSONObject();
-                    addItem.put("taskId", "new-" + System.currentTimeMillis());
-                    addItem.put("action", "add_new");
-                    addItem.put("text", text);
-                    addItem.put("timestamp", System.currentTimeMillis());
-                    addArr.put(addItem);
-                    addSp.edit().putString(KEY_ACTIONS, addArr.toString()).apply();
+                    final PendingResult pr = goAsync();
+                    FaioraBackgroundTaskSync.addTaskInBackground(
+                        context,
+                        text,
+                        null,
+                        null,
+                        null,
+                        null,
+                        false,
+                        null,
+                        true,
+                        pr::finish
+                    );
                 }
                 return;
             }
@@ -87,9 +86,9 @@ public class TaskActionReceiver extends BroadcastReceiver {
             }
 
             if (taskId != null && !taskId.isEmpty() && actionId != null) {
+                // (2026-07-13) Purge all future AlarmManager reminders on complete. Prev: prefs only
                 if ("complete_task".equals(actionId)) {
-                    SharedPreferences compSp = context.getSharedPreferences(PREFS_COMPLETED, Context.MODE_PRIVATE);
-                    compSp.edit().putBoolean(taskId, true).apply();
+                    FaioraBackgroundTaskSync.cancelAllNotificationsForTask(context, taskId);
                 }
 
                 SharedPreferences actSp = context.getSharedPreferences(PREFS_ACTIONS, Context.MODE_PRIVATE);
@@ -106,6 +105,9 @@ public class TaskActionReceiver extends BroadcastReceiver {
                 item.put("timestamp", System.currentTimeMillis());
                 array.put(item);
                 actSp.edit().putString(KEY_ACTIONS, array.toString()).apply();
+
+                final PendingResult pr = goAsync();
+                FaioraBackgroundTaskSync.applyTaskActionInBackground(context, taskId, actionId, pr::finish);
             }
         } catch (Exception ignored) {}
     }

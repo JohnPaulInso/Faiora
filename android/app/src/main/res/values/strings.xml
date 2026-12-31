@@ -6,4 +6,10 @@
     <string name="custom_url_scheme">com.faiora.app</string>
     <!-- (2026-07-13) Set default_web_client_id. Prev: missing in strings.xml -->
     <string name="default_web_client_id">752265363994-e3b37t5hptlfg64tn9bq7d4d073a0kds.apps.googleusercontent.com</string>
+    <!-- (2026-07-13) Faiora Quick-Add widget labels. Prev: none -->
+    <string name="widget_faiora_label">Faiora Quick Add</string>
+    <string name="widget_faiora_description">Type and add tasks instantly with deadlines, reminders &amp; voice</string>
+    <string name="widget_hint_add_task">Add a task...</string>
+    <string name="widget_shortcut_voice">Voice input</string>
+    <string name="widget_shortcut_schedule">Schedule &amp; reminders</string>
 </resources>

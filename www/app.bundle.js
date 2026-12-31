@@ -265,7 +265,39 @@ const groupQuickTasksBySchedule = (quickTasks2 = []) => {
   });
   return groups;
 };
-const groupQuickTasksDaily = (quickTasks2 = [], includeCompleted = false) => {
+const loadCustomNotepadSections = () => {
+  try {
+    const raw = localStorage.getItem("faiora_qt_custom_sections");
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((s) => s && s.id && typeof s.name === "string") : [];
+  } catch {
+    return [];
+  }
+};
+const saveCustomNotepadSections = (sections = []) => {
+  var _a;
+  const clean = (Array.isArray(sections) ? sections : []).filter((s) => s && s.id).map((s) => ({ id: String(s.id), name: String(s.name || "NEW SECTION").trim() || "NEW SECTION" }));
+  try {
+    localStorage.setItem("faiora_qt_custom_sections", JSON.stringify(clean));
+    window.dispatchEvent(new CustomEvent("faiora_qt_custom_sections_updated", { detail: clean }));
+  } catch {
+  }
+  try {
+    const uid = ((_a = auth.currentUser) == null ? void 0 : _a.uid) || localStorage.getItem("faiora_last_uid");
+    const coll = localStorage.getItem("faiora_quick_tasks_collection") || localStorage.getItem("faiora_active_collection") || window._faiora_active_collection || "tasks";
+    if (uid && db && navigator.onLine) {
+      db.collection(coll).doc(uid).set({ quickTaskCustomSections: clean }, { merge: true }).catch(() => {
+      });
+    }
+  } catch {
+  }
+  return clean;
+};
+const groupQuickTasksDaily = (quickTasks2 = [], includeCompleted = false, customSections = null) => {
+  const activeCustomSections = Array.isArray(customSections) ? customSections : loadCustomNotepadSections();
+  const customSectionIds = new Set(activeCustomSections.map((s) => s.id));
+  const customSectionMap = /* @__PURE__ */ new Map();
+  activeCustomSections.forEach((s) => customSectionMap.set(s.id, []));
   const tasks = [...Array.isArray(quickTasks2) ? quickTasks2 : []];
   tasks.sort((a, b) => {
     const hasA = !!a.dueDate;
@@ -288,6 +320,10 @@ const groupQuickTasksDaily = (quickTasks2 = [], includeCompleted = false) => {
     if (task.pinned) {
       if (!task.completed || includeCompleted) {
         pinnedTasks.push(task);
+      }
+    } else if (task.notepadSectionId && customSectionIds.has(task.notepadSectionId)) {
+      if (!task.completed || includeCompleted) {
+        customSectionMap.get(task.notepadSectionId).push(task);
       }
     } else {
       unpinnedTasks.push(task);
@@ -392,6 +428,22 @@ const groupQuickTasksDaily = (quickTasks2 = [], includeCompleted = false) => {
       isPinned: true
     });
   }
+  activeCustomSections.forEach((sec, secIdx) => {
+    const secItems = customSectionMap.get(sec.id) || [];
+    const upperName = String(sec.name || "NEW SECTION").toUpperCase();
+    sections.push({
+      key: `custom_${sec.id}`,
+      customSectionId: sec.id,
+      customSectionIndex: secIdx,
+      customSectionCount: activeCustomSections.length,
+      label: upperName,
+      shortLabel: upperName,
+      rawName: sec.name,
+      items: secItems,
+      totalCount: secItems.length,
+      isCustomSection: true
+    });
+  });
   if (todayTasks.length > 0) {
     const todayFormatted = today.toLocaleDateString("en-US", { month: "short", day: "numeric" }).toUpperCase();
     const todayDay = today.toLocaleDateString("en-US", { weekday: "short" }).toUpperCase();
@@ -696,6 +748,8 @@ const FaioraNotifications = (() => {
         });
         caches.delete("faiora-offline-v2").catch(() => {
         });
+        caches.delete("faiora-offline-v3").catch(() => {
+        });
       }
       setTimeout(() => {
         navigator.serviceWorker.register("sw.js").then((reg) => {
@@ -706,12 +760,6 @@ const FaioraNotifications = (() => {
             reg.update();
           } catch (e) {
           }
-          setTimeout(() => {
-            try {
-              reg.update();
-            } catch (e) {
-            }
-          }, 5e3);
           if (navigator.storage && navigator.storage.persist) {
             navigator.storage.persist().then((granted) => {
               if (granted) console.log("\u{1F4BE} [Faiora] Persistent storage granted");
@@ -722,7 +770,7 @@ const FaioraNotifications = (() => {
             console.warn("SW registration failed:", err);
           }
         });
-      }, 2e3);
+      }, 600);
     });
   }
   const VAPID_KEY = "BPEtleiswwW1JQ2b8rtlPBGHm2DhcSmxmDZh6ifdZusmLdD0HzOScot047EvfbSJkN9VbQlD04G4RaNCoBbdiFI";
@@ -1076,7 +1124,7 @@ const FaioraNotifications = (() => {
   };
   const cancelPendingTaskSchedules = async (taskId = "") => {
     if (!taskId) return;
-    await cancelNativeNotifications([
+    const ids = /* @__PURE__ */ new Set([
       getTaskScheduleId(taskId, "24h"),
       getTaskScheduleId(taskId, "1h"),
       getTaskScheduleId(taskId, "due"),
@@ -1084,6 +1132,20 @@ const FaioraNotifications = (() => {
       hashNotificationId(`faiora-1h-${taskId}`),
       hashNotificationId(`faiora-due-${taskId}`)
     ]);
+    const plugin = nativeLocalNotifications();
+    if (plugin && typeof plugin.getPending === "function") {
+      try {
+        const pending = await plugin.getPending();
+        ((pending == null ? void 0 : pending.notifications) || []).forEach((n) => {
+          const extra = (n == null ? void 0 : n.extra) || (n == null ? void 0 : n.data) || {};
+          if (String(extra.taskId || "") === String(taskId)) {
+            ids.add(n.id);
+          }
+        });
+      } catch (e) {
+      }
+    }
+    await cancelNativeNotifications(Array.from(ids));
   };
   const cancelNativeTaskNotifications = async (taskId = "") => {
     if (!taskId) return;
@@ -1473,14 +1535,40 @@ const FaioraNotifications = (() => {
       data: { url: location.origin + location.pathname, ...extra }
     });
   };
-  const checkMissedNotifications = () => {
+  const isTaskDoneStatus = (t) => !t || !!t.completed || t.progress !== void 0 && Number(t.progress) >= 100 || !!t.deletedAt;
+  const completedIdsSet = /* @__PURE__ */ new Set();
+  let rescheduleDebounceTimer = null;
+  let rescheduleChain = Promise.resolve();
+  const postSwMessage = (msg) => {
+    var _a;
+    try {
+      const ctrl = ((_a = navigator.serviceWorker) == null ? void 0 : _a.controller) || (swRegistration == null ? void 0 : swRegistration.active);
+      if (ctrl && typeof ctrl.postMessage === "function") ctrl.postMessage(msg);
+    } catch (e) {
+    }
+  };
+  const checkMissedNotifications = (currentTasks = null) => {
     const scheduled = JSON.parse(localStorage.getItem("faiora_scheduled_notifs") || "{}");
     const now = Date.now();
     let hasMissed = false;
+    const activeById = /* @__PURE__ */ new Map();
+    if (Array.isArray(currentTasks)) {
+      currentTasks.forEach((t) => {
+        if (t && t.id) activeById.set(String(t.id), t);
+      });
+    }
     Object.keys(scheduled).forEach((tag) => {
       const item = scheduled[tag];
-      if (item.timestamp < now) {
-        sendNotification(item.title, item.body, tag);
+      const tid = (item == null ? void 0 : item.taskId) ? String(item.taskId) : "";
+      const matchingTask = tid ? activeById.get(tid) : null;
+      const isCompleted = tid && completedIdsSet.has(tid) || matchingTask && isTaskDoneStatus(matchingTask) || Array.isArray(currentTasks) && tid && !matchingTask;
+      if (isCompleted) {
+        delete scheduled[tag];
+        hasMissed = true;
+        return;
+      }
+      if (item && item.timestamp < now) {
+        sendNotification(item.title, item.body, tag, tid ? { type: "quick-task", taskId: tid } : {});
         delete scheduled[tag];
         hasMissed = true;
       }
@@ -1490,13 +1578,14 @@ const FaioraNotifications = (() => {
     }
   };
   const scheduleForTask = async (task) => {
-    if (!task || !task.dueDate || task.completed) return;
+    if (!task || !task.dueDate || isTaskDoneStatus(task) || completedIdsSet.has(String(task.id))) return;
     const existingTimers = timers.get(task.id);
     if (existingTimers) {
       existingTimers.forEach((id) => clearTimeout(id));
       timers.delete(task.id);
     }
     await cancelPendingTaskSchedules(task.id);
+    if (completedIdsSet.has(String(task.id))) return;
     const nativeScheduled = await scheduleNativeTaskNotifications(task);
     if (nativeScheduled) return;
     const permitted = hasNotificationApi && Notification.permission === "granted";
@@ -1508,33 +1597,28 @@ const FaioraNotifications = (() => {
     const dueMs = dueDateTime.getTime();
     const taskTimers = [];
     const taskName = formatTaskText(task.text || task.title || "Task");
-    const timeStr = formatNotifTime(dueDateTime);
-    if (dueMs > now) {
+    const activeRem = task.reminders || { "24h": false, "1h": true, "due": true };
+    const remEnabled = (stage) => Array.isArray(activeRem) ? activeRem.includes(stage) : activeRem[stage] !== false;
+    if (dueMs > now && remEnabled("due")) {
       const id = setTimeout(() => {
+        if (completedIdsSet.has(String(task.id))) return;
         sendNotification(`Task Reminder! \u{1F525}`, `\u{1F4CC} Due Now: ${taskName}`, `faiora-task-${task.id}`, { type: "quick-task", stage: "due", taskId: task.id });
-        const scheduled = JSON.parse(localStorage.getItem("faiora_scheduled_notifs") || "{}");
-        scheduled[`faiora-task-${task.id}`] = { title: `Task Reminder! \u{1F525}`, body: `\u{1F4CC} Due Now: ${taskName}`, timestamp: dueMs, taskId: task.id };
-        localStorage.setItem("faiora_scheduled_notifs", JSON.stringify(scheduled));
       }, dueMs - now);
       taskTimers.push(id);
     }
     const oneHourBefore = dueMs - 1 * 60 * 60 * 1e3;
-    if (oneHourBefore > now) {
+    if (oneHourBefore > now && remEnabled("1h")) {
       const id = setTimeout(() => {
+        if (completedIdsSet.has(String(task.id))) return;
         sendNotification(`Task Reminder! \u{1F525}`, `\u23F3 Due in 1hr: ${taskName}`, `faiora-task-${task.id}`, { type: "quick-task", stage: "1h", taskId: task.id });
-        const scheduled = JSON.parse(localStorage.getItem("faiora_scheduled_notifs") || "{}");
-        scheduled[`faiora-task-${task.id}`] = { title: `Task Reminder! \u{1F525}`, body: `\u23F3 Due in 1hr: ${taskName}`, timestamp: dueMs, taskId: task.id };
-        localStorage.setItem("faiora_scheduled_notifs", JSON.stringify(scheduled));
       }, oneHourBefore - now);
       taskTimers.push(id);
     }
     const twentyFourHoursBefore = dueMs - 24 * 60 * 60 * 1e3;
-    if (twentyFourHoursBefore > now) {
+    if (twentyFourHoursBefore > now && remEnabled("24h")) {
       const id = setTimeout(() => {
+        if (completedIdsSet.has(String(task.id))) return;
         sendNotification(`Task Reminder! \u{1F525}`, `\u26A1 Due in 24hrs: ${taskName}`, `faiora-task-${task.id}`, { type: "quick-task", stage: "24h", taskId: task.id });
-        const scheduled = JSON.parse(localStorage.getItem("faiora_scheduled_notifs") || "{}");
-        scheduled[`faiora-task-${task.id}`] = { title: `Task Reminder! \u{1F525}`, body: `\u26A1 Due in 24hrs: ${taskName}`, timestamp: dueMs, taskId: task.id };
-        localStorage.setItem("faiora_scheduled_notifs", JSON.stringify(scheduled));
       }, twentyFourHoursBefore - now);
       taskTimers.push(id);
     }
@@ -1544,6 +1628,8 @@ const FaioraNotifications = (() => {
   };
   const cancelForTask = (taskId) => {
     try {
+      const tid = String(taskId || "");
+      if (tid) completedIdsSet.add(tid);
       const existing = timers.get(taskId);
       if (existing) {
         existing.forEach((id) => clearTimeout(id));
@@ -1557,6 +1643,26 @@ const FaioraNotifications = (() => {
         removeDeliveredTaskNotifications(taskId);
       } catch (e) {
       }
+      try {
+        const scheduled = JSON.parse(localStorage.getItem("faiora_scheduled_notifs") || "{}");
+        let changed = false;
+        ["faiora-task", "faiora-due", "faiora-1h", "faiora-24h"].forEach((prefix) => {
+          if (scheduled[`${prefix}-${tid}`]) {
+            delete scheduled[`${prefix}-${tid}`];
+            changed = true;
+          }
+        });
+        Object.keys(scheduled).forEach((k) => {
+          var _a;
+          if (String(((_a = scheduled[k]) == null ? void 0 : _a.taskId) || "") === tid) {
+            delete scheduled[k];
+            changed = true;
+          }
+        });
+        if (changed) localStorage.setItem("faiora_scheduled_notifs", JSON.stringify(scheduled));
+      } catch (e) {
+      }
+      postSwMessage({ type: "MARK_TASK_COMPLETED", taskId: tid, completed: true });
       if (swRegistration && typeof swRegistration.getNotifications === "function") {
         ["faiora-task", "faiora-due", "faiora-1h", "faiora-24h"].forEach((prefix) => {
           try {
@@ -1569,12 +1675,6 @@ const FaioraNotifications = (() => {
             });
           } catch (e) {
           }
-          try {
-            const scheduled = JSON.parse(localStorage.getItem("faiora_scheduled_notifs") || "{}");
-            delete scheduled[`${prefix}-${taskId}`];
-            localStorage.setItem("faiora_scheduled_notifs", JSON.stringify(scheduled));
-          } catch (e) {
-          }
         });
       }
     } catch (err) {
@@ -1582,20 +1682,72 @@ const FaioraNotifications = (() => {
     }
   };
   const rescheduleAll = (tasks) => {
-    timers.forEach((timerIds) => timerIds.forEach((id) => clearTimeout(id)));
-    timers.clear();
+    var _a, _b;
     if (!tasks || !Array.isArray(tasks)) return;
-    tasks.forEach((t) => {
-      var _a, _b;
-      const isDone = !!t.completed || t.progress !== void 0 && t.progress >= 100;
-      if (isDone) {
-        cancelForTask(t.id);
-        if ((_a = window.FaioraNativeAlarmBridge) == null ? void 0 : _a.markTaskCompleted) window.FaioraNativeAlarmBridge.markTaskCompleted(String(t.id), true);
-      } else if (t.dueDate) {
-        if ((_b = window.FaioraNativeAlarmBridge) == null ? void 0 : _b.markTaskCompleted) window.FaioraNativeAlarmBridge.markTaskCompleted(String(t.id), false);
-        scheduleForTask(t);
+    const snapshot = [...tasks];
+    const completedIds = [];
+    const activeIncompleteIds = /* @__PURE__ */ new Set();
+    snapshot.forEach((t) => {
+      if (!t || !t.id) return;
+      const tid = String(t.id);
+      if (isTaskDoneStatus(t)) {
+        completedIds.push(tid);
+        completedIdsSet.add(tid);
+      } else {
+        completedIdsSet.delete(tid);
+        activeIncompleteIds.add(tid);
       }
     });
+    try {
+      if ((_a = window.FaioraNativeAlarmBridge) == null ? void 0 : _a.syncCompletedTasks) {
+        window.FaioraNativeAlarmBridge.syncCompletedTasks(JSON.stringify(completedIds));
+      } else if ((_b = window.FaioraNativeAlarmBridge) == null ? void 0 : _b.markTaskCompleted) {
+        completedIds.forEach((id) => window.FaioraNativeAlarmBridge.markTaskCompleted(id, true));
+      }
+    } catch (e) {
+    }
+    postSwMessage({ type: "SYNC_COMPLETED_TASKS", ids: completedIds });
+    if (rescheduleDebounceTimer) clearTimeout(rescheduleDebounceTimer);
+    rescheduleDebounceTimer = setTimeout(() => {
+      rescheduleChain = rescheduleChain.then(async () => {
+        var _a2, _b2;
+        timers.forEach((timerIds) => timerIds.forEach((id) => clearTimeout(id)));
+        timers.clear();
+        const plugin = nativeLocalNotifications();
+        if (plugin && typeof plugin.getPending === "function") {
+          try {
+            const pending = await plugin.getPending();
+            const staleIds = [];
+            ((pending == null ? void 0 : pending.notifications) || []).forEach((n) => {
+              const ex = (n == null ? void 0 : n.extra) || (n == null ? void 0 : n.data) || {};
+              if (ex.type === "quick-task" && ex.taskId) {
+                const tid = String(ex.taskId);
+                if (!activeIncompleteIds.has(tid) || completedIdsSet.has(tid)) {
+                  staleIds.push(n.id);
+                }
+              }
+            });
+            if (staleIds.length) await cancelNativeNotifications(staleIds);
+          } catch (e) {
+          }
+        }
+        for (const t of snapshot) {
+          if (!t || !t.id) continue;
+          if (isTaskDoneStatus(t)) {
+            cancelForTask(t.id);
+            if ((_a2 = window.FaioraNativeAlarmBridge) == null ? void 0 : _a2.markTaskCompleted) {
+              window.FaioraNativeAlarmBridge.markTaskCompleted(String(t.id), true);
+            }
+          } else if (t.dueDate) {
+            if ((_b2 = window.FaioraNativeAlarmBridge) == null ? void 0 : _b2.markTaskCompleted) {
+              window.FaioraNativeAlarmBridge.markTaskCompleted(String(t.id), false);
+            }
+            await scheduleForTask(t);
+          }
+        }
+      }).catch(() => {
+      });
+    }, 150);
   };
   const checkCloudHealth = async () => {
     try {
@@ -5363,10 +5515,17 @@ const QuickTaskItem = React.memo(({ task, onToggle, onDelete, onEdit, onUpdateQu
   const isLongPressRef = useRef(false);
   const [isLongPressing, setIsLongPressing] = useState(false);
   const [isPressed, setIsPressed] = useState(false);
-  const [swipeOffset, setSwipeOffset] = useState(0);
+  const swipeOffsetRef = useRef(0);
   const isSwipingRef = useRef(false);
+  const gestureLockedRef = useRef(null);
+  const thresholdHitRef = useRef(false);
   const startPosRef = useRef({ x: 0, y: 0 });
   const isPointerDownRef = useRef(false);
+  const rafIdRef = useRef(null);
+  const cardElRef = useRef(null);
+  const leftHintRef = useRef(null);
+  const rightHintRef = useRef(null);
+  const deleteBtnRef = useRef(null);
   const [isCompleting, setIsCompleting] = useState(false);
   const lastTapRef = useRef(0);
   const [isOptimisticCompleted, setIsOptimisticCompleted] = useState(task.completed);
@@ -5374,17 +5533,47 @@ const QuickTaskItem = React.memo(({ task, onToggle, onDelete, onEdit, onUpdateQu
     setIsOptimisticCompleted(task.completed);
   }, [task.completed]);
   const isCompletedState = isOptimisticCompleted;
+  const applySwipeVisual = useCallback((offset, animate = false) => {
+    const card = cardElRef.current;
+    if (card) {
+      card.style.transition = animate ? "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)" : "none";
+      card.style.transform = offset === 0 ? "translate3d(0, 0, 0)" : `translate3d(${offset}px, 0, 0)`;
+    }
+    const leftEl = leftHintRef.current;
+    if (leftEl) {
+      const showLeft = offset > 2;
+      leftEl.style.opacity = showLeft ? String(Math.min(offset / 28, 1)) : "0";
+      leftEl.style.transform = showLeft ? `translate3d(${Math.min(offset * 0.12, 10)}px, 0, 0) scale(${offset >= 72 ? 1.04 : 1})` : "translate3d(0,0,0)";
+      leftEl.style.color = offset >= 72 ? "#fcd34d" : "#f97316";
+    }
+    const rightEl = rightHintRef.current;
+    if (rightEl) {
+      const showRight = offset < -2;
+      const absX = -offset;
+      rightEl.style.opacity = showRight ? String(Math.min(absX / 28, 1)) : "0";
+      rightEl.style.transform = showRight ? `translate3d(${-Math.min(absX * 0.12, 10)}px, 0, 0) scale(${absX >= 72 ? 1.04 : 1})` : "translate3d(0,0,0)";
+    }
+    if (deleteBtnRef.current) {
+      deleteBtnRef.current.style.opacity = Math.abs(offset) > 10 ? "0" : "";
+    }
+  }, []);
+  useEffect(() => () => {
+    if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current);
+  }, []);
   const handlePointerDown = (e) => {
     if (isSelectionMode) return;
     if (e.button && e.button !== 0) return;
     isPointerDownRef.current = true;
     isLongPressRef.current = false;
     isSwipingRef.current = false;
+    gestureLockedRef.current = null;
+    thresholdHitRef.current = false;
+    swipeOffsetRef.current = 0;
     setIsPressed(true);
     startPosRef.current = { x: e.clientX, y: e.clientY };
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
-      if (!isSwipingRef.current && Math.abs(swipeOffset) < 10) {
+      if (!isSwipingRef.current && Math.abs(swipeOffsetRef.current) < 10) {
         isLongPressRef.current = true;
         setIsLongPressing(true);
         if (navigator.vibrate) {
@@ -5402,38 +5591,83 @@ const QuickTaskItem = React.memo(({ task, onToggle, onDelete, onEdit, onUpdateQu
     if (isSelectionMode || !isPointerDownRef.current) return;
     const dx = e.clientX - startPosRef.current.x;
     const dy = Math.abs(e.clientY - startPosRef.current.y);
-    if (Math.abs(dx) > 8 || dy > 8) {
-      setIsPressed(false);
+    const absDx = Math.abs(dx);
+    if (absDx > 6 || dy > 6) {
       if (timerRef.current) {
         clearTimeout(timerRef.current);
         timerRef.current = null;
       }
+      setIsPressed(false);
     }
-    if (dy > Math.abs(dx) && !isSwipingRef.current) {
-      return;
+    if (!gestureLockedRef.current) {
+      if (dy > 8 && dy > absDx * 1.1) {
+        gestureLockedRef.current = "vertical";
+        return;
+      }
+      if (absDx > 7 && absDx >= dy) {
+        if (dx > 0 && onUpdateQuickTask || dx < 0 && onDelete) {
+          gestureLockedRef.current = "horizontal";
+          isSwipingRef.current = true;
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+          }
+        } else {
+          return;
+        }
+      } else {
+        return;
+      }
     }
-    if (dx > 8 && onUpdateQuickTask) {
-      isSwipingRef.current = true;
-      setSwipeOffset(Math.min(dx, 140));
-    } else if (dx < -8 && onDelete) {
-      isSwipingRef.current = true;
-      setSwipeOffset(Math.max(dx, -130));
+    if (gestureLockedRef.current !== "horizontal") return;
+    let damped = dx;
+    if (dx > 0 && !onUpdateQuickTask) damped = 0;
+    else if (dx < 0 && !onDelete) damped = 0;
+    else if (dx > 85) damped = 85 + (dx - 85) * 0.35;
+    else if (dx < -85) damped = -85 + (dx + 85) * 0.35;
+    damped = Math.max(-135, Math.min(145, damped));
+    const crossed = Math.abs(damped) >= 72;
+    if (crossed && !thresholdHitRef.current) {
+      thresholdHitRef.current = true;
+      if (navigator.vibrate) try {
+        navigator.vibrate(12);
+      } catch {
+      }
+    } else if (!crossed && thresholdHitRef.current) {
+      thresholdHitRef.current = false;
+    }
+    swipeOffsetRef.current = damped;
+    if (!rafIdRef.current) {
+      rafIdRef.current = requestAnimationFrame(() => {
+        rafIdRef.current = null;
+        applySwipeVisual(swipeOffsetRef.current, false);
+      });
     }
   };
-  const handlePointerUp = () => {
+  const handlePointerUp = (e) => {
+    var _a, _b;
     if (isSelectionMode) return;
     isPointerDownRef.current = false;
+    gestureLockedRef.current = null;
     setIsPressed(false);
     setIsLongPressing(false);
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    if (rafIdRef.current) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    try {
+      if ((e == null ? void 0 : e.pointerId) != null && ((_b = (_a = e == null ? void 0 : e.currentTarget) == null ? void 0 : _a.hasPointerCapture) == null ? void 0 : _b.call(_a, e.pointerId))) e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+    }
+    const finalOffset = swipeOffsetRef.current;
     if (isSwipingRef.current) {
       const raw = (task.text || "Task").trim();
       const displayName = raw.length > 8 ? raw.slice(0, 4) + "\u2026" + raw.slice(-3) : raw;
-      if (swipeOffset >= 75 && onUpdateQuickTask) {
-        const now = /* @__PURE__ */ new Date();
+      if (finalOffset >= 72 && onUpdateQuickTask) {
         window._faioraLastSwipe = window._faioraLastSwipe || /* @__PURE__ */ new Map();
         const lastSwipe = window._faioraLastSwipe.get(task.id);
         const nowMs = Date.now();
@@ -5466,7 +5700,7 @@ const QuickTaskItem = React.memo(({ task, onToggle, onDelete, onEdit, onUpdateQu
         const prevDueTime = task.dueTime;
         onUpdateQuickTask(task.id, task.text, targetDate, targetTime, task.categories, task.progress);
         if (navigator.vibrate) try {
-          navigator.vibrate([40, 60, 40]);
+          navigator.vibrate([25, 40, 25]);
         } catch {
         }
         if (showToast2) {
@@ -5475,17 +5709,18 @@ const QuickTaskItem = React.memo(({ task, onToggle, onDelete, onEdit, onUpdateQu
             onClick: () => onUpdateQuickTask(task.id, task.text, prevDueDate, prevDueTime, task.categories, task.progress)
           });
         }
-      } else if (swipeOffset <= -75 && onDelete) {
+      } else if (finalOffset <= -72 && onDelete) {
         if (navigator.vibrate) try {
-          navigator.vibrate([40, 80]);
+          navigator.vibrate([30, 60]);
         } catch {
         }
         onDelete(task.id);
       }
-      setSwipeOffset(0);
+      swipeOffsetRef.current = 0;
+      applySwipeVisual(0, true);
       setTimeout(() => {
         isSwipingRef.current = false;
-      }, 150);
+      }, 160);
     }
   };
   const handleClick = (e) => {
@@ -5496,7 +5731,7 @@ const QuickTaskItem = React.memo(({ task, onToggle, onDelete, onEdit, onUpdateQu
     const now = Date.now();
     if (now - lastTapRef.current < 350) return;
     lastTapRef.current = now;
-    if (isLongPressRef.current || isSwipingRef.current || Math.abs(swipeOffset) > 10) {
+    if (isLongPressRef.current || isSwipingRef.current || Math.abs(swipeOffsetRef.current) > 10) {
       isLongPressRef.current = false;
       return;
     }
@@ -5535,15 +5770,10 @@ const QuickTaskItem = React.memo(({ task, onToggle, onDelete, onEdit, onUpdateQu
       onToggle(task.id);
     }
   };
-  const swipeRescheduleInfo = swipeOffset > 0 ? (() => {
-    var _a;
-    const lastSwipe = (_a = window._faioraLastSwipe) == null ? void 0 : _a.get(task.id);
-    if (lastSwipe && lastSwipe.action === "later" && Date.now() - lastSwipe.timestamp <= 3e3) {
-      return { label: "PRIO", icon: "priority_high" };
-    }
+  const swipeRescheduleInfo = useMemo(() => {
     const plan = getSwipeReschedulePlan(task, isOverdue);
     return { label: plan.label, icon: plan.icon };
-  })() : null;
+  }, [task.dueDate, task.dueTime, isOverdue]);
   return /* @__PURE__ */ React.createElement(
     "div",
     {
@@ -5551,38 +5781,39 @@ const QuickTaskItem = React.memo(({ task, onToggle, onDelete, onEdit, onUpdateQu
       style: {
         minHeight: hideDateSubtitle && !task.dueTime ? "38px" : window.innerWidth < 768 ? "46px" : "auto",
         maxHeight: "300px",
-        opacity: 1,
-        transform: "scale(1) translateY(0)",
-        transition: "opacity 0.2s ease, transform 0.2s ease, filter 0.2s ease"
+        contain: "layout style"
       }
     },
-    swipeOffset > 0 && swipeRescheduleInfo && /* @__PURE__ */ React.createElement(
+    /* @__PURE__ */ React.createElement(
       "div",
       {
-        className: "absolute inset-y-0 left-0 flex items-center pl-3.5 gap-1.5 z-0 pointer-events-none",
-        style: { opacity: Math.min(swipeOffset / 20, 1), width: `${Math.max(0, swipeOffset)}px`, overflow: "hidden" }
+        ref: leftHintRef,
+        className: "qt-swipe-hint-left absolute inset-y-0 left-0 flex items-center pl-3.5 gap-1.5 z-0 pointer-events-none text-primary",
+        style: { opacity: 0, willChange: "transform, opacity" }
       },
-      /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-lg text-primary drop-shadow-[0_0_8px_rgba(249,115,22,0.8)]" }, swipeRescheduleInfo.icon),
-      /* @__PURE__ */ React.createElement("span", { className: `text-[11px] md:text-xs font-black font-montserrat uppercase tracking-wider ${swipeOffset >= 75 ? "text-amber-300 drop-shadow-[0_0_12px_rgba(249,115,22,1)]" : "text-primary drop-shadow-[0_0_8px_rgba(249,115,22,0.8)]"}` }, swipeRescheduleInfo.label)
-    ),
-    swipeOffset < 0 && /* @__PURE__ */ React.createElement(
-      "div",
-      {
-        className: "absolute inset-y-0 right-0 flex items-center justify-end pr-3.5 gap-1.5 z-0 pointer-events-none",
-        style: { opacity: Math.min(Math.abs(swipeOffset) / 20, 1), width: `${Math.max(0, -swipeOffset)}px`, overflow: "hidden" }
-      },
-      /* @__PURE__ */ React.createElement("span", { className: `text-[11px] md:text-xs font-black font-montserrat uppercase tracking-wider ${swipeOffset <= -75 ? "text-red-400 drop-shadow-[0_0_12px_rgba(239,68,68,1)]" : "text-red-500 drop-shadow-[0_0_8px_rgba(239,68,68,0.8)]"}` }, "DELETE"),
-      /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-lg text-red-500 drop-shadow-[0_0_8px_rgba(239,68,68,0.8)]" }, "delete")
+      /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-lg" }, swipeRescheduleInfo.icon),
+      /* @__PURE__ */ React.createElement("span", { className: "text-[11px] md:text-xs font-black font-montserrat uppercase tracking-wider" }, swipeRescheduleInfo.label)
     ),
     /* @__PURE__ */ React.createElement(
       "div",
       {
-        className: `glass-panel rounded-2xl ${hideDateSubtitle ? "py-1.5 px-3 md:py-2 md:px-3.5" : "py-2 px-3 md:py-2.5 md:px-4"} flex items-center justify-between group hover:bg-white/[0.07] hover:border-primary/30 active:bg-white/[0.08] active:border-primary/40 transition-all duration-200 cursor-pointer border shadow-lg hover:shadow-primary/5 select-none relative z-10 ${isSelectionMode && isSelected ? "!border-primary !bg-primary/15 shadow-md shadow-primary/20 scale-[0.99]" : ""} ${(isCompletedState || isCompleting) && !isSelectionMode ? "opacity-40 grayscale-[0.5]" : ""} ${isLongPressing ? "border-primary/80 shadow-[0_0_0_2px_rgba(249,115,22,0.4)] bg-primary/10 scale-[0.98]" : isPressed && !isSelectionMode ? "border-primary/50 bg-white/[0.08] shadow-md shadow-primary/15 scale-[0.99]" : isOverdue && !(isCompletedState || isCompleting) && !isSelectionMode ? "border-red-500/30" : isNearDeadline && !(isCompletedState || isCompleting) && !isSelectionMode ? "border-primary/60" : isDueToday && !(isCompletedState || isCompleting) && !isSelectionMode ? "border-primary/40" : "border-white/5"} ${isDueToday && !isNearDeadline && !(isCompletedState || isCompleting) && !isSelectionMode ? "today-task-glow" : ""} ${isNearDeadline && !(isCompletedState || isCompleting) && !isSelectionMode ? "near-deadline-glow" : ""} ${isDueTomorrow && !(isCompletedState || isCompleting) && !isSelectionMode ? "tomorrow-glow" : ""}`,
+        ref: rightHintRef,
+        className: "qt-swipe-hint-right absolute inset-y-0 right-0 flex items-center justify-end pr-3.5 gap-1.5 z-0 pointer-events-none text-red-500",
+        style: { opacity: 0, willChange: "transform, opacity" }
+      },
+      /* @__PURE__ */ React.createElement("span", { className: "text-[11px] md:text-xs font-black font-montserrat uppercase tracking-wider" }, "DELETE"),
+      /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-lg" }, "delete")
+    ),
+    /* @__PURE__ */ React.createElement(
+      "div",
+      {
+        ref: cardElRef,
+        className: `glass-panel rounded-2xl ${hideDateSubtitle ? "py-1.5 px-3 md:py-2 md:px-3.5" : "py-2 px-3 md:py-2.5 md:px-4"} flex items-center justify-between group hover:bg-white/[0.07] hover:border-primary/30 active:bg-white/[0.08] active:border-primary/40 transition-colors duration-150 cursor-pointer border shadow-lg hover:shadow-primary/5 select-none relative z-10 ${isSelectionMode && isSelected ? "!border-primary !bg-primary/15 shadow-md shadow-primary/20 scale-[0.99]" : ""} ${(isCompletedState || isCompleting) && !isSelectionMode ? "opacity-40 grayscale-[0.5]" : ""} ${isLongPressing ? "border-primary/80 shadow-[0_0_0_2px_rgba(249,115,22,0.4)] bg-primary/10 scale-[0.98]" : isPressed && !isSelectionMode ? "border-primary/50 bg-white/[0.08] shadow-md shadow-primary/15" : isOverdue && !(isCompletedState || isCompleting) && !isSelectionMode ? "border-red-500/30" : isNearDeadline && !(isCompletedState || isCompleting) && !isSelectionMode ? "border-primary/60" : isDueToday && !(isCompletedState || isCompleting) && !isSelectionMode ? "border-primary/40" : "border-white/5"} ${isDueToday && !isNearDeadline && !(isCompletedState || isCompleting) && !isSelectionMode ? "today-task-glow" : ""} ${isNearDeadline && !(isCompletedState || isCompleting) && !isSelectionMode ? "near-deadline-glow" : ""} ${isDueTomorrow && !(isCompletedState || isCompleting) && !isSelectionMode ? "tomorrow-glow" : ""}`,
         style: {
           minHeight: hideDateSubtitle && !task.dueTime ? "38px" : window.innerWidth < 768 ? "46px" : "auto",
           touchAction: "pan-y",
-          transform: `translateX(${swipeOffset}px)`,
-          transition: isSwipingRef.current ? "none" : "transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)"
+          willChange: "transform",
+          transform: "translate3d(0, 0, 0)"
         },
         onClick: handleClick,
         onPointerDown: handlePointerDown,
@@ -5605,12 +5836,12 @@ const QuickTaskItem = React.memo(({ task, onToggle, onDelete, onEdit, onUpdateQu
       /* @__PURE__ */ React.createElement(
         "button",
         {
+          ref: deleteBtnRef,
           onClick: (e) => {
             e.stopPropagation();
             onDelete(task.id);
           },
-          className: "opacity-60 md:opacity-0 group-hover:opacity-100 p-1.5 md:p-2 -mr-1 text-white/40 hover:text-red-400 transition-all duration-200 pointer-events-auto transform hover:scale-110 flex-shrink-0 self-center",
-          style: { opacity: Math.abs(swipeOffset) > 10 ? 0 : void 0 },
+          className: "opacity-60 md:opacity-0 group-hover:opacity-100 p-1.5 md:p-2 -mr-1 text-white/40 hover:text-red-400 transition-opacity duration-150 pointer-events-auto transform hover:scale-110 flex-shrink-0 self-center",
           title: "Delete Task"
         },
         /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-lg md:text-xl" }, "delete")
@@ -5637,10 +5868,16 @@ const QuickTaskNotepadItem = React.memo(({
   groupBy,
   showCheckedTasks = true
 }) => {
-  const [swipeOffset, setSwipeOffset] = useState(0);
+  const swipeOffsetRef = useRef(0);
   const isSwipingRef = useRef(false);
+  const gestureLockedRef = useRef(null);
+  const thresholdHitRef = useRef(false);
   const startPosRef = useRef({ x: 0, y: 0 });
   const isPointerDownRef = useRef(false);
+  const rafIdRef = useRef(null);
+  const rowElRef = useRef(null);
+  const leftHintRef = useRef(null);
+  const rightHintRef = useRef(null);
   const timerRef = useRef(null);
   const isLongPressRef = useRef(false);
   const [isPressed, setIsPressed] = useState(false);
@@ -5649,17 +5886,45 @@ const QuickTaskNotepadItem = React.memo(({
   const isInProgress = taskProgress > 0 && taskProgress < 100;
   const { isOverdue } = formatDueDate(task.dueDate, task.dueTime);
   const isPastDue = !task.completed && (isOverdue || Boolean(secKey && (secKey.startsWith("pastDue") || secKey === "yesterday")));
+  const applyNotepadSwipeVisual = useCallback((offset, animate = false) => {
+    const row = rowElRef.current;
+    if (row) {
+      row.style.transition = animate ? "transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease" : "none";
+      row.style.transform = offset === 0 ? "translate3d(0, 0, 0)" : `translate3d(${offset}px, 0, 0)`;
+      row.style.backgroundColor = Math.abs(offset) > 4 ? "rgba(34, 30, 27, 0.92)" : "";
+    }
+    const leftEl = leftHintRef.current;
+    if (leftEl) {
+      const showLeft = offset > 2;
+      leftEl.style.opacity = showLeft ? String(Math.min(offset / 24, 1)) : "0";
+      leftEl.style.transform = showLeft ? `translate3d(${Math.min(offset * 0.1, 8)}px, 0, 0) scale(${offset >= 72 ? 1.04 : 1})` : "translate3d(0,0,0)";
+      leftEl.style.color = offset >= 72 ? "#fcd34d" : "#f97316";
+    }
+    const rightEl = rightHintRef.current;
+    if (rightEl) {
+      const showRight = offset < -2;
+      const absX = -offset;
+      rightEl.style.opacity = showRight ? String(Math.min(absX / 24, 1)) : "0";
+      rightEl.style.transform = showRight ? `translate3d(${-Math.min(absX * 0.1, 8)}px, 0, 0) scale(${absX >= 72 ? 1.04 : 1})` : "translate3d(0,0,0)";
+    }
+  }, []);
+  useEffect(() => () => {
+    if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current);
+  }, []);
   const handlePointerDown = (e) => {
     if (isSelectionMode) return;
     if (e.button && e.button !== 0) return;
     isPointerDownRef.current = true;
     isLongPressRef.current = false;
     isSwipingRef.current = false;
+    gestureLockedRef.current = null;
+    thresholdHitRef.current = false;
+    swipeOffsetRef.current = 0;
     setIsPressed(true);
     startPosRef.current = { x: e.clientX, y: e.clientY };
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
-      if (!isSwipingRef.current && Math.abs(swipeOffset) < 10) {
+      if (!isSwipingRef.current && Math.abs(swipeOffsetRef.current) < 10) {
         isLongPressRef.current = true;
         setIsLongPressing(true);
         if (navigator.vibrate) {
@@ -5677,37 +5942,83 @@ const QuickTaskNotepadItem = React.memo(({
     if (isSelectionMode || !isPointerDownRef.current) return;
     const dx = e.clientX - startPosRef.current.x;
     const dy = Math.abs(e.clientY - startPosRef.current.y);
-    if (Math.abs(dx) > 8 || dy > 8) {
-      setIsPressed(false);
+    const absDx = Math.abs(dx);
+    if (absDx > 6 || dy > 6) {
       if (timerRef.current) {
         clearTimeout(timerRef.current);
         timerRef.current = null;
       }
+      setIsPressed(false);
     }
-    if (dy > Math.abs(dx) && !isSwipingRef.current) {
-      return;
+    if (!gestureLockedRef.current) {
+      if (dy > 8 && dy > absDx * 1.1) {
+        gestureLockedRef.current = "vertical";
+        return;
+      }
+      if (absDx > 6 && absDx >= dy) {
+        if (dx > 0 && onUpdateQuickTask || dx < 0 && onDelete) {
+          gestureLockedRef.current = "horizontal";
+          isSwipingRef.current = true;
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+          }
+        } else {
+          return;
+        }
+      } else {
+        return;
+      }
     }
-    if (dx > 8 && onUpdateQuickTask) {
-      isSwipingRef.current = true;
-      setSwipeOffset(Math.min(dx, 140));
-    } else if (dx < -8 && onDelete) {
-      isSwipingRef.current = true;
-      setSwipeOffset(Math.max(dx, -130));
+    if (gestureLockedRef.current !== "horizontal") return;
+    let damped = dx;
+    if (dx > 0 && !onUpdateQuickTask) damped = 0;
+    else if (dx < 0 && !onDelete) damped = 0;
+    else if (dx > 85) damped = 85 + (dx - 85) * 0.35;
+    else if (dx < -85) damped = -85 + (dx + 85) * 0.35;
+    damped = Math.max(-130, Math.min(140, damped));
+    const crossed = Math.abs(damped) >= 72;
+    if (crossed && !thresholdHitRef.current) {
+      thresholdHitRef.current = true;
+      if (navigator.vibrate) try {
+        navigator.vibrate(12);
+      } catch {
+      }
+    } else if (!crossed && thresholdHitRef.current) {
+      thresholdHitRef.current = false;
+    }
+    swipeOffsetRef.current = damped;
+    if (!rafIdRef.current) {
+      rafIdRef.current = requestAnimationFrame(() => {
+        rafIdRef.current = null;
+        applyNotepadSwipeVisual(swipeOffsetRef.current, false);
+      });
     }
   };
-  const handlePointerUp = () => {
+  const handlePointerUp = (e) => {
+    var _a, _b;
     if (isSelectionMode) return;
     isPointerDownRef.current = false;
+    gestureLockedRef.current = null;
     setIsPressed(false);
     setIsLongPressing(false);
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    if (rafIdRef.current) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    try {
+      if ((e == null ? void 0 : e.pointerId) != null && ((_b = (_a = e == null ? void 0 : e.currentTarget) == null ? void 0 : _a.hasPointerCapture) == null ? void 0 : _b.call(_a, e.pointerId))) e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+    }
+    const finalOffset = swipeOffsetRef.current;
     if (isSwipingRef.current) {
       const raw = (task.text || "Task").trim();
       const displayName = raw.length > 8 ? raw.slice(0, 4) + "\u2026" + raw.slice(-3) : raw;
-      if (swipeOffset >= 75 && onUpdateQuickTask) {
+      if (finalOffset >= 72 && onUpdateQuickTask) {
         const nowMs = Date.now();
         const plan = getSwipeReschedulePlan(task, isOverdue);
         const targetDate = plan.targetDate;
@@ -5726,7 +6037,7 @@ const QuickTaskNotepadItem = React.memo(({
         const prevDueTime = task.dueTime;
         onUpdateQuickTask(task.id, task.text, targetDate, targetTime, task.categories, task.progress);
         if (navigator.vibrate) try {
-          navigator.vibrate([40, 60, 40]);
+          navigator.vibrate([25, 40, 25]);
         } catch {
         }
         if (showToast2) {
@@ -5735,45 +6046,30 @@ const QuickTaskNotepadItem = React.memo(({
             onClick: () => onUpdateQuickTask(task.id, task.text, prevDueDate, prevDueTime, task.categories, task.progress)
           });
         }
-      } else if (swipeOffset <= -75 && onDelete) {
+      } else if (finalOffset <= -72 && onDelete) {
         if (navigator.vibrate) try {
-          navigator.vibrate([40, 80]);
+          navigator.vibrate([30, 60]);
         } catch {
         }
         onDelete(task.id);
       }
-      setSwipeOffset(0);
+      swipeOffsetRef.current = 0;
+      applyNotepadSwipeVisual(0, true);
       setTimeout(() => {
         isSwipingRef.current = false;
-      }, 150);
+      }, 160);
     }
   };
   const handleClick = (e) => {
-    console.log("[NOTEPAD] handleClick called", {
-      isSelectionMode,
-      isLongPress: isLongPressRef.current,
-      isSwiping: isSwipingRef.current,
-      swipeOffset,
-      swipeOffsetAbs: Math.abs(swipeOffset),
-      completed: task.completed,
-      taskId: task.id
-    });
     if (isSelectionMode) {
-      console.log("[NOTEPAD] Selection mode - toggling selection");
       if (onSelectToggle) onSelectToggle(task.id);
       return;
     }
     if (isLongPressRef.current) {
-      console.log("[NOTEPAD] Blocked by long press guard");
       isLongPressRef.current = false;
       return;
     }
-    if (isSwipingRef.current) {
-      console.log("[NOTEPAD] Blocked by swiping guard");
-      return;
-    }
-    if (Math.abs(swipeOffset) > 10) {
-      console.log("[NOTEPAD] Blocked by swipe offset guard:", swipeOffset);
+    if (isSwipingRef.current || Math.abs(swipeOffsetRef.current) > 10) {
       return;
     }
     const isCompleting = !task.completed;
@@ -5810,26 +6106,29 @@ const QuickTaskNotepadItem = React.memo(({
       if (onToggle) onToggle(task.id);
     }
   };
-  const swipeRescheduleInfo = swipeOffset > 0 ? getSwipeReschedulePlan(task, isOverdue) : null;
-  return /* @__PURE__ */ React.createElement("div", { className: "relative overflow-hidden rounded-lg select-none" }, swipeOffset > 0 && swipeRescheduleInfo && /* @__PURE__ */ React.createElement(
+  const swipeRescheduleInfo = useMemo(() => getSwipeReschedulePlan(task, isOverdue), [task.dueDate, task.dueTime, isOverdue]);
+  return /* @__PURE__ */ React.createElement("div", { className: "qt-notepad-swipe-row relative overflow-hidden rounded-lg select-none", style: { contain: "layout style" } }, /* @__PURE__ */ React.createElement(
     "div",
     {
-      className: "absolute inset-y-0 left-0 flex items-center pl-2.5 gap-1.5 z-0 pointer-events-none",
-      style: { opacity: Math.min(swipeOffset / 20, 1), width: `${Math.max(0, swipeOffset)}px`, overflow: "hidden" }
+      ref: leftHintRef,
+      className: "qt-notepad-swipe-left absolute inset-y-0 left-0 flex items-center pl-2.5 gap-1.5 z-0 pointer-events-none text-primary",
+      style: { opacity: 0, willChange: "transform, opacity" }
     },
-    /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-base text-primary drop-shadow-[0_0_3px_rgba(249,115,22,0.5)]" }, swipeRescheduleInfo.icon),
-    /* @__PURE__ */ React.createElement("span", { className: `text-[10px] font-black font-montserrat uppercase tracking-wider ${swipeOffset >= 75 ? "text-amber-300 drop-shadow-[0_0_4px_rgba(249,115,22,0.6)]" : "text-primary drop-shadow-[0_0_3px_rgba(249,115,22,0.4)]"}` }, swipeRescheduleInfo.label)
-  ), swipeOffset < 0 && /* @__PURE__ */ React.createElement(
-    "div",
-    {
-      className: "absolute inset-y-0 right-0 flex items-center justify-end pr-2.5 gap-1.5 z-0 pointer-events-none",
-      style: { opacity: Math.min(Math.abs(swipeOffset) / 20, 1), width: `${Math.max(0, -swipeOffset)}px`, overflow: "hidden" }
-    },
-    /* @__PURE__ */ React.createElement("span", { className: `text-[10px] font-black font-montserrat uppercase tracking-wider ${swipeOffset <= -75 ? "text-red-400 drop-shadow-[0_0_4px_rgba(239,68,68,0.6)]" : "text-red-500 drop-shadow-[0_0_3px_rgba(239,68,68,0.4)]"}` }, "DELETE"),
-    /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-base text-red-500 drop-shadow-[0_0_3px_rgba(239,68,68,0.5)]" }, "delete")
+    /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-base" }, swipeRescheduleInfo.icon),
+    /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-black font-montserrat uppercase tracking-wider" }, swipeRescheduleInfo.label)
   ), /* @__PURE__ */ React.createElement(
     "div",
     {
+      ref: rightHintRef,
+      className: "qt-notepad-swipe-right absolute inset-y-0 right-0 flex items-center justify-end pr-2.5 gap-1.5 z-0 pointer-events-none text-red-500",
+      style: { opacity: 0, willChange: "transform, opacity" }
+    },
+    /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-black font-montserrat uppercase tracking-wider" }, "DELETE"),
+    /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-base" }, "delete")
+  ), /* @__PURE__ */ React.createElement(
+    "div",
+    {
+      ref: rowElRef,
       "data-task-id": task.id,
       onTouchStart: isSelectionMode ? (e) => handleItemTouchStart(task, e) : void 0,
       onTouchEnd: isSelectionMode ? handleItemTouchEnd : void 0,
@@ -5843,13 +6142,12 @@ const QuickTaskNotepadItem = React.memo(({
         e.preventDefault();
         if (!isSelectionMode && onEditQuickTask) onEditQuickTask(task);
       },
-      className: `qt-notepad-item relative z-10 flex items-start justify-between gap-2.5 py-0.5 px-1.5 rounded-lg hover:bg-white/[0.05] active:bg-white/[0.08] cursor-pointer select-none group transition-all duration-150 ${isLongPressing || longPressingId === task.id ? "bg-primary/10" : isPressed ? "bg-white/[0.06]" : ""} ${isSelected ? "!bg-primary/15 !border border-primary/40 shadow-sm shadow-primary/20" : ""}`,
+      className: `qt-notepad-item relative z-10 flex items-start justify-between gap-2.5 py-0.5 px-1.5 rounded-lg hover:bg-white/[0.05] active:bg-white/[0.08] cursor-pointer select-none group transition-colors duration-150 ${isLongPressing || longPressingId === task.id ? "bg-primary/10" : isPressed ? "bg-white/[0.06]" : ""} ${isSelected ? "!bg-primary/15 !border border-primary/40 shadow-sm shadow-primary/20" : ""}`,
       style: {
-        // (2026-07-13) Transparent bg on swiping item. Prev: rgba(20, 20, 24, 0.95)
         opacity: task.completed && !isSelectionMode ? 0.4 : 1,
         touchAction: "pan-y",
-        transform: `translateX(${swipeOffset}px)`,
-        transition: isSwipingRef.current ? "none" : "transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease"
+        willChange: "transform",
+        transform: "translate3d(0, 0, 0)"
       }
     },
     /* @__PURE__ */ React.createElement("div", { className: "flex items-start gap-2.5 min-w-0 flex-1 pointer-events-none" }, isSelectionMode ? /* @__PURE__ */ React.createElement("div", { className: `w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 transition-all ${isSelected ? "bg-primary border-primary text-white shadow-sm shadow-primary/40 scale-105" : "border-white/35 bg-white/5 hover:border-primary/50"}` }, isSelected && /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-xs font-bold" }, "check")) : /* @__PURE__ */ React.createElement("div", { className: `qt-notepad-checkbox w-5 h-5 flex items-center justify-center flex-shrink-0 transition-all group-hover:border-primary/80 ${task.completed ? "checked" : isInProgress ? "in-progress" : ""}` }, task.completed ? /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-white text-xs font-bold" }, "check") : isInProgress ? /* @__PURE__ */ React.createElement("div", { className: "w-1.5 h-1.5 rounded-sm bg-primary shadow-[0_0_6px_rgba(249,115,22,0.8)]" }) : null), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: `qt-notepad-item-text text-xs md:text-sm font-montserrat font-medium leading-5 line-clamp-2 transition-colors duration-150 ${isLongPressing || longPressingId === task.id ? task.completed ? "text-primary/40 line-through" : "text-primary" : isPressed ? "text-primary" : task.completed ? "line-through text-white/50 group-hover:text-white/70" : isPastDue ? "text-red-300/80 group-hover:text-red-200" : "text-cream-light group-hover:text-primary"}` }, formatTaskText(task.text), task.dueTime && (secKey === "today" || secKey === "tomorrow" || secKey === "yesterday") && !task.completed && /* @__PURE__ */ React.createElement("span", { className: "ml-1.5 text-[10px] font-bold text-orange-500/50 align-baseline whitespace-nowrap", style: { fontVariantNumeric: "tabular-nums", letterSpacing: "0.02em" } }, formatTime(task.dueTime).replace(/\s+([AP]M)/i, "$1"))), isDuplicate && /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[8.5px] font-bold font-montserrat uppercase tracking-wider bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0", title: "Duplicate task" }, /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-[10px]" }, "content_copy"), "DUP")))),
@@ -5862,7 +6160,7 @@ const QuickTaskNotepadItem = React.memo(({
     )))
   ));
 });
-const QuickTasksNotepadView = ({ tasks = [], onToggle, onSaveToNotes, onEditQuickTask, onDelete, onUpdateQuickTask, showToast: showToast2, groupBy = "date", categoriesOrder = [], isSelectionMode = false, selectedTasks = [], onSelectToggle, onToggleSelectionMode }) => {
+const QuickTasksNotepadView = React.memo(({ tasks = [], onToggle, onSaveToNotes, onAddQuickTask, onEditQuickTask, onDelete, onUpdateQuickTask, showToast: showToast2, groupBy = "date", categoriesOrder = [], isSelectionMode = false, selectedTasks = [], onSelectToggle, onToggleSelectionMode }) => {
   const [showCheckedTasks, setShowCheckedTasks] = useState(() => {
     try {
       const saved = localStorage.getItem("faiora_qt_notepad_show_checked");
@@ -5872,16 +6170,59 @@ const QuickTasksNotepadView = ({ tasks = [], onToggle, onSaveToNotes, onEditQuic
     }
   });
   const [completingIds, setCompletingIds] = useState(/* @__PURE__ */ new Set());
+  const [customSections, setCustomSections] = useState(() => loadCustomNotepadSections());
+  const [editingSectionId, setEditingSectionId] = useState(null);
+  const [editingSectionName, setEditingSectionName] = useState("");
   const [categoryVersion, setCategoryVersion] = useState(0);
   React.useEffect(() => {
     const handleUpdate = () => setCategoryVersion((v) => v + 1);
+    const handleSectionsUpdate = () => setCustomSections(loadCustomNotepadSections());
     window.addEventListener("faiora_qt_categories_updated", handleUpdate);
+    window.addEventListener("faiora_qt_custom_sections_updated", handleSectionsUpdate);
     window.addEventListener("storage", handleUpdate);
+    window.addEventListener("storage", handleSectionsUpdate);
     return () => {
       window.removeEventListener("faiora_qt_categories_updated", handleUpdate);
+      window.removeEventListener("faiora_qt_custom_sections_updated", handleSectionsUpdate);
       window.removeEventListener("storage", handleUpdate);
+      window.removeEventListener("storage", handleSectionsUpdate);
     };
   }, []);
+  const handleAddCustomSection = () => {
+    const newSec = {
+      id: "sec_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      name: "NEW SECTION"
+    };
+    const updated = saveCustomNotepadSections([...customSections, newSec]);
+    setCustomSections(updated);
+    setEditingSectionId(newSec.id);
+    setEditingSectionName(newSec.name);
+  };
+  const handleCommitSectionRename = (secId) => {
+    const trimmed = (editingSectionName || "").trim();
+    if (trimmed) {
+      const updated = saveCustomNotepadSections(
+        customSections.map((s) => s.id === secId ? { ...s, name: trimmed } : s)
+      );
+      setCustomSections(updated);
+    }
+    setEditingSectionId(null);
+    setEditingSectionName("");
+  };
+  const handleMoveCustomSection = (index, delta) => {
+    const target = index + delta;
+    if (target < 0 || target >= customSections.length) return;
+    const copy = [...customSections];
+    const [moved] = copy.splice(index, 1);
+    copy.splice(target, 0, moved);
+    setCustomSections(saveCustomNotepadSections(copy));
+  };
+  const handleDeleteCustomSection = (secId) => {
+    const updated = saveCustomNotepadSections(customSections.filter((s) => s.id !== secId));
+    setCustomSections(updated);
+    if (editingSectionId === secId) setEditingSectionId(null);
+    if (showToast2) showToast2("Section removed (tasks kept)");
+  };
   const toggleShowChecked = () => {
     setShowCheckedTasks((prev) => {
       const next = !prev;
@@ -5892,7 +6233,7 @@ const QuickTasksNotepadView = ({ tasks = [], onToggle, onSaveToNotes, onEditQuic
       return next;
     });
   };
-  const dailyData = useMemo(() => groupQuickTasksDaily(tasks, showCheckedTasks), [tasks, showCheckedTasks]);
+  const dailyData = useMemo(() => groupQuickTasksDaily(tasks, showCheckedTasks, customSections), [tasks, showCheckedTasks, customSections]);
   const categoryData = useMemo(() => {
     const list = Array.isArray(tasks) ? tasks : [];
     const sortedList = typeof sortQuickTasksList === "function" ? sortQuickTasksList(list) : list;
@@ -6091,7 +6432,16 @@ const QuickTasksNotepadView = ({ tasks = [], onToggle, onSaveToNotes, onEditQuic
     },
     groupBy === "category" ? "By Category" : "NOTEPAD",
     /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-[13px] text-primary/70" }, showCheckedTasks ? "visibility" : "visibility_off")
-  ), /* @__PURE__ */ React.createElement("p", { className: "qt-notepad-subtitle text-[9px] text-white/40 font-montserrat truncate" }, activeCount, " tasks ready to sync"))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 shrink-0" }, onToggleSelectionMode && /* @__PURE__ */ React.createElement(
+  ), /* @__PURE__ */ React.createElement("p", { className: "qt-notepad-subtitle text-[9px] text-white/40 font-montserrat truncate" }, activeCount, " tasks ready to sync"))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 shrink-0" }, groupBy !== "category" && /* @__PURE__ */ React.createElement(
+    "button",
+    {
+      type: "button",
+      onClick: handleAddCustomSection,
+      className: "qt-notepad-add-section-btn w-8 h-8 rounded-xl bg-white/5 hover:bg-primary/20 text-white/60 hover:text-primary border border-white/10 hover:border-primary/30 transition-all flex items-center justify-center shrink-0 active:scale-95",
+      title: "Add new section below Pinned"
+    },
+    /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-base" }, "playlist_add")
+  ), onToggleSelectionMode && /* @__PURE__ */ React.createElement(
     "button",
     {
       type: "button",
@@ -6116,40 +6466,123 @@ const QuickTasksNotepadView = ({ tasks = [], onToggle, onSaveToNotes, onEditQuic
     const totalPages = isFinishedSec ? Math.ceil(totalFinished / FINISHED_PAGE_SIZE) || 1 : 1;
     const currentPage = isFinishedSec ? Math.min(Math.max(1, finishedPage), totalPages) : 1;
     const displayItems = isFinishedSec ? sec.items.slice((currentPage - 1) * FINISHED_PAGE_SIZE, currentPage * FINISHED_PAGE_SIZE) : sec.items;
-    return /* @__PURE__ */ React.createElement("div", { key: sec.key, className: "qt-notepad-section space-y-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, sec.isPinned && /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-primary text-[13px]" }, "push_pin"), /* @__PURE__ */ React.createElement("h4", { className: `qt-notepad-section-title text-[11px] font-bold uppercase tracking-wider font-montserrat ${sec.isPastDue ? "text-red-400" : "text-primary"}` }, sec.shortLabel || sec.label), /* @__PURE__ */ React.createElement("div", { className: "h-px flex-1 bg-white/5" }), /* @__PURE__ */ React.createElement("span", { className: "text-[9px] text-white/30 font-bold font-montserrat" }, "(", sec.items.length, ")")), /* @__PURE__ */ React.createElement("div", { className: "qt-notepad-section-list space-y-1 pl-0.5" }, displayItems.map((task, idx) => {
+    const isEditingThisSection = sec.isCustomSection && editingSectionId === sec.customSectionId;
+    return /* @__PURE__ */ React.createElement("div", { key: sec.key, className: "qt-notepad-section space-y-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "qt-notepad-section-header flex items-center gap-1.5 group/sec" }, sec.isPinned && /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-primary text-[13px]" }, "push_pin"), sec.isCustomSection && /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-amber-400/80 text-[13px]" }, "bookmark_star"), isEditingThisSection ? /* @__PURE__ */ React.createElement(
+      "input",
+      {
+        type: "text",
+        autoFocus: true,
+        value: editingSectionName,
+        onFocus: (e) => e.target.select(),
+        onChange: (e) => setEditingSectionName(e.target.value.slice(0, 40)),
+        onBlur: () => handleCommitSectionRename(sec.customSectionId),
+        onKeyDown: (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            handleCommitSectionRename(sec.customSectionId);
+          } else if (e.key === "Escape") {
+            setEditingSectionId(null);
+            setEditingSectionName("");
+          }
+        },
+        className: "qt-notepad-section-rename-input bg-white/10 border border-primary/60 rounded px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider font-montserrat text-primary focus:outline-none w-44",
+        placeholder: "SECTION NAME"
+      }
+    ) : /* @__PURE__ */ React.createElement(
+      "h4",
+      {
+        onClick: sec.isCustomSection ? (e) => {
+          e.stopPropagation();
+          setEditingSectionId(sec.customSectionId);
+          setEditingSectionName(sec.rawName || sec.shortLabel || sec.label);
+        } : void 0,
+        title: sec.isCustomSection ? "Tap to rename section" : void 0,
+        className: `qt-notepad-section-title text-[11px] font-bold uppercase tracking-wider font-montserrat ${sec.isPastDue ? "text-red-400" : "text-primary"} ${sec.isCustomSection ? "cursor-pointer hover:text-amber-300 underline decoration-primary/30 decoration-dotted underline-offset-4 transition-colors" : ""}`
+      },
+      sec.shortLabel || sec.label
+    ), /* @__PURE__ */ React.createElement("div", { className: "h-px flex-1 bg-white/5" }), sec.isCustomSection && /* @__PURE__ */ React.createElement("div", { className: "qt-notepad-section-actions flex items-center gap-0.5 opacity-80 group-hover/sec:opacity-100 transition-opacity" }, typeof onAddQuickTask === "function" && /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: (e) => {
+          e.stopPropagation();
+          onAddQuickTask({ sectionId: sec.customSectionId });
+        },
+        className: "w-5 h-5 rounded flex items-center justify-center text-white/40 hover:text-primary hover:bg-white/10 transition-colors",
+        title: "Add task to this section"
+      },
+      /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-[13px]" }, "add")
+    ), sec.customSectionIndex > 0 && /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: (e) => {
+          e.stopPropagation();
+          handleMoveCustomSection(sec.customSectionIndex, -1);
+        },
+        className: "w-5 h-5 rounded flex items-center justify-center text-white/35 hover:text-cream-light hover:bg-white/10 transition-colors",
+        title: "Move section up"
+      },
+      /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-[13px]" }, "keyboard_arrow_up")
+    ), sec.customSectionIndex < sec.customSectionCount - 1 && /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: (e) => {
+          e.stopPropagation();
+          handleMoveCustomSection(sec.customSectionIndex, 1);
+        },
+        className: "w-5 h-5 rounded flex items-center justify-center text-white/35 hover:text-cream-light hover:bg-white/10 transition-colors",
+        title: "Move section down"
+      },
+      /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-[13px]" }, "keyboard_arrow_down")
+    ), /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: (e) => {
+          e.stopPropagation();
+          handleDeleteCustomSection(sec.customSectionId);
+        },
+        className: "w-5 h-5 rounded flex items-center justify-center text-white/30 hover:text-red-400 hover:bg-white/10 transition-colors",
+        title: "Remove section (keeps tasks)"
+      },
+      /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-[12px]" }, "close")
+    )), /* @__PURE__ */ React.createElement("span", { className: "text-[9px] text-white/30 font-bold font-montserrat" }, "(", sec.items.length, ")")), /* @__PURE__ */ React.createElement("div", { className: "qt-notepad-section-list space-y-1 pl-0.5" }, sec.isCustomSection && displayItems.length === 0 && /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: () => typeof onAddQuickTask === "function" && onAddQuickTask({ sectionId: sec.customSectionId }),
+        className: "qt-notepad-empty-section-cta w-full text-left py-1 px-2 rounded-lg text-[10px] font-montserrat text-white/25 hover:text-primary/80 hover:bg-white/[0.03] transition-colors flex items-center gap-1.5"
+      },
+      /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-[13px]" }, "add_circle"),
+      /* @__PURE__ */ React.createElement("span", null, "Tap + or edit any task to place it here")
+    ), displayItems.map((task) => {
       const cleanTaskText = (task.text || "").trim().toLowerCase();
       const isDuplicate = cleanTaskText && (duplicateTextCounts.get(cleanTaskText) || 0) > 1;
       const isSelected = isSelectionMode && selectedTasks.includes(task.id);
-      return /* @__PURE__ */ React.createElement(
-        "div",
+      return /* @__PURE__ */ React.createElement("div", { key: task.id }, /* @__PURE__ */ React.createElement(
+        QuickTaskNotepadItem,
         {
-          key: task.id,
-          className: "animate-in fade-in slide-in-from-top-2 duration-200",
-          style: { animationDelay: `${idx * 30}ms`, animationFillMode: "backwards" }
-        },
-        /* @__PURE__ */ React.createElement(
-          QuickTaskNotepadItem,
-          {
-            task,
-            secKey: sec.key,
-            onToggle,
-            onDelete,
-            onEditQuickTask,
-            onUpdateQuickTask,
-            showToast: showToast2,
-            isSelectionMode,
-            isSelected,
-            onSelectToggle,
-            isDuplicate,
-            handleItemTouchStart,
-            handleItemTouchEnd,
-            handleItemTouchMove,
-            longPressingId,
-            groupBy,
-            showCheckedTasks
-          }
-        )
-      );
+          task,
+          secKey: sec.key,
+          onToggle,
+          onDelete,
+          onEditQuickTask,
+          onUpdateQuickTask,
+          showToast: showToast2,
+          isSelectionMode,
+          isSelected,
+          onSelectToggle,
+          isDuplicate,
+          handleItemTouchStart,
+          handleItemTouchEnd,
+          handleItemTouchMove,
+          longPressingId,
+          groupBy,
+          showCheckedTasks
+        }
+      ));
     })), isFinishedSec && totalPages > 1 && /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between pt-2.5 px-1 font-montserrat select-none opacity-60 hover:opacity-90 transition-opacity" }, /* @__PURE__ */ React.createElement("span", { className: "text-[9px] text-white/30 font-medium tracking-widest uppercase" }, "Page ", currentPage, " of ", totalPages), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1" }, /* @__PURE__ */ React.createElement(
       "button",
       {
@@ -6204,7 +6637,7 @@ const QuickTasksNotepadView = ({ tasks = [], onToggle, onSaveToNotes, onEditQuic
       /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-[13px]" }, "chevron_right")
     ))));
   })));
-};
+});
 const ManageQuickTaskCategoriesModal = ({ categories, quickTasks: quickTasks2, onClose, onDeleteCategory, onAddCategory, onReorderCategories, onRenameCategory, visibleSections = {}, onToggleVisibleSection, showToast: showToast2 }) => {
   const [activeTab, setActiveTab] = useState("sections");
   const [newCat, setNewCat] = useState("");
@@ -10800,6 +11233,7 @@ const BackupManagementSection = ({ user, activeCollection: activeCollection2, qu
   )))));
 };
 const SettingsPage = ({ user, onOpenCreator, settingsData: settingsData2, onSaveSettings, pomodoroTime, isPomodoroActive, showToast: showToast2, notes: notes2, quickTasks: quickTasks2, alarms: alarms2, profileData: profileData2, activeCollection: activeCollection2 }) => {
+  var _a, _b;
   const [compactMode, setCompactMode] = useState(!!(settingsData2 == null ? void 0 : settingsData2.compactMode));
   const [dailyReminders, setDailyReminders] = useState((settingsData2 == null ? void 0 : settingsData2.dailyReminders) !== false);
   const [bgVideoEnabled, setBgVideoEnabled] = useState((settingsData2 == null ? void 0 : settingsData2.bgVideoEnabled) !== false);
@@ -10984,8 +11418,8 @@ const SettingsPage = ({ user, onOpenCreator, settingsData: settingsData2, onSave
     showToast2("Backup downloaded!");
   };
   const handleImport = async (e) => {
-    var _a, _b, _c;
-    const file = (_a = e.target.files) == null ? void 0 : _a[0];
+    var _a2, _b2, _c;
+    const file = (_a2 = e.target.files) == null ? void 0 : _a2[0];
     if (!file) return;
     e.target.value = "";
     try {
@@ -10995,7 +11429,7 @@ const SettingsPage = ({ user, onOpenCreator, settingsData: settingsData2, onSave
         showToast2("Invalid backup file.");
         return;
       }
-      const noteCount = ((_b = data.notes) == null ? void 0 : _b.length) || 0;
+      const noteCount = ((_b2 = data.notes) == null ? void 0 : _b2.length) || 0;
       const taskCount = ((_c = data.quickTasks) == null ? void 0 : _c.length) || 0;
       if (!window.confirm(`Import and merge backup (${noteCount} notes, ${taskCount} quick tasks)? Existing items will be preserved and updated.`)) return;
       const uid = user == null ? void 0 : user.uid;
@@ -11164,7 +11598,25 @@ const SettingsPage = ({ user, onOpenCreator, settingsData: settingsData2, onSave
       className: "px-3 py-1.5 rounded-lg bg-primary/20 hover:bg-primary/30 border border-primary/40 text-primary text-[10px] font-bold uppercase tracking-wider transition-all shrink-0"
     },
     "Send Test"
-  )))), /* @__PURE__ */ React.createElement("div", { className: "glass-panel rounded-2xl p-4 md:p-5 space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between mb-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-primary text-base" }, "auto_awesome"), /* @__PURE__ */ React.createElement("h3", { className: "text-[10px] font-bold text-primary uppercase tracking-[0.1em]" }, "Auto-Categorization")), /* @__PURE__ */ React.createElement(
+  )), ((_a = window.FaioraNativeAlarmBridge) == null ? void 0 : _a.openWidgetConfig) && /* @__PURE__ */ React.createElement("div", { id: "faiora_widget_settings_row", className: "flex items-center justify-between p-3 bg-white/[0.03] rounded-xl border border-white/5 gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-primary text-base" }, "widgets"), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("p", { className: "text-xs font-bold text-cream-light" }, "Home Screen Quick-Add Widget"), /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-cream-light/50" }, "Customize theme, transparency, shortcuts & add to home"))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 shrink-0" }, ((_b = window.FaioraNativeAlarmBridge) == null ? void 0 : _b.pinWidget) && /* @__PURE__ */ React.createElement(
+    "button",
+    {
+      id: "faiora_btn_pin_widget",
+      type: "button",
+      onClick: () => window.FaioraNativeAlarmBridge.pinWidget(),
+      className: "px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-cream-light text-[10px] font-bold uppercase tracking-wider transition-all"
+    },
+    "Add"
+  ), /* @__PURE__ */ React.createElement(
+    "button",
+    {
+      id: "faiora_btn_customize_widget",
+      type: "button",
+      onClick: () => window.FaioraNativeAlarmBridge.openWidgetConfig(),
+      className: "px-2.5 py-1.5 rounded-lg bg-primary/20 hover:bg-primary/30 border border-primary/40 text-primary text-[10px] font-bold uppercase tracking-wider transition-all"
+    },
+    "Customize"
+  ))))), /* @__PURE__ */ React.createElement("div", { className: "glass-panel rounded-2xl p-4 md:p-5 space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between mb-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-primary text-base" }, "auto_awesome"), /* @__PURE__ */ React.createElement("h3", { className: "text-[10px] font-bold text-primary uppercase tracking-[0.1em]" }, "Auto-Categorization")), /* @__PURE__ */ React.createElement(
     "button",
     {
       type: "button",
@@ -11610,7 +12062,7 @@ const TransitionManager = ({ children, onTransitionStart, onTransitionEnd }) => 
   const dissolveClass = isDissolving ? "route-dissolve-out" : isFadingIn ? "route-dissolve-in" : "";
   return /* @__PURE__ */ React.createElement("div", { className: "relative w-full h-full overflow-hidden" }, isWiping && /* @__PURE__ */ React.createElement("div", { key: transitionKey, className: "fire-wipe-overlay fire-wipe-active pointer-events-none" }, /* @__PURE__ */ React.createElement("div", { className: "relative z-10 w-full flex items-center justify-center pointer-events-none" }, /* @__PURE__ */ React.createElement("div", { className: "fire-wipe-sprite" }))), /* @__PURE__ */ React.createElement("div", { key: displayLocation.pathname || "/", className: "app-route-shell w-full h-full min-h-0 flex flex-col " + dissolveClass }, /* @__PURE__ */ React.createElement(Routes, { location: normalizeRouteLocation(displayLocation) }, children, /* @__PURE__ */ React.createElement(Route, { path: "*", element: /* @__PURE__ */ React.createElement(Navigate, { to: "/", replace: true }) }))));
 };
-const QuickTaskModal = ({ onClose, onAdd, onDelete = null, initialData = null, showToast: showToast2, prefillDate = null, prefillCategory = null, quickTasks: quickTasks2 = [], settingsData: settingsData2 = null }) => {
+const QuickTaskModal = ({ onClose, onAdd, onDelete = null, initialData = null, showToast: showToast2, prefillDate = null, prefillCategory = null, prefillSection = null, quickTasks: quickTasks2 = [], settingsData: settingsData2 = null }) => {
   var _a;
   const getTomorrow2 = () => {
     const d = /* @__PURE__ */ new Date();
@@ -11944,6 +12396,8 @@ const QuickTaskModal = ({ onClose, onAdd, onDelete = null, initialData = null, s
   const [showReminders, setShowReminders] = useState(false);
   const [text, setText] = useState(initialData && initialData.text || "");
   const [pinned, setPinned] = useState(() => !!(initialData && initialData.pinned));
+  const [notepadSectionId, setNotepadSectionId] = useState(() => initialData && initialData.notepadSectionId || prefillSection || "");
+  const [availableNotepadSections, setAvailableNotepadSections] = useState(() => loadCustomNotepadSections());
   const [dueDate, setDueDate] = useState(initialData && initialData.dueDate !== void 0 ? initialData.dueDate : prefillDate || (pinned ? "" : initialLater.date));
   const [dueTime, setDueTime] = useState(initialData && initialData.dueTime !== void 0 ? initialData.dueTime : prefillDate ? "10:00" : pinned ? "" : initialLater.time);
   const [progress, setProgress] = useState(() => {
@@ -12237,7 +12691,8 @@ const QuickTaskModal = ({ onClose, onAdd, onDelete = null, initialData = null, s
       progress: initialData.progress !== void 0 ? initialData.progress : initialData.completed ? 100 : 0,
       reminders: initReminders,
       historyCount: Array.isArray(initialData.progressHistory) ? initialData.progressHistory.length : 0,
-      pinned: initialData.pinned || false
+      pinned: initialData.pinned || false,
+      notepadSectionId: initialData.notepadSectionId || ""
     };
   }
   const checkIfChanged = () => {
@@ -12250,6 +12705,7 @@ const QuickTaskModal = ({ onClose, onAdd, onDelete = null, initialData = null, s
     if (newLogNote.trim().length > 0) return true;
     if (progressHistory.length !== snap.historyCount) return true;
     if (Boolean(pinned) !== Boolean(snap.pinned)) return true;
+    if ((notepadSectionId || "") !== snap.notepadSectionId) return true;
     const currentCats = [...categories].sort();
     if (currentCats.length !== snap.categories.length) return true;
     for (let i = 0; i < currentCats.length; i++) {
@@ -12281,16 +12737,19 @@ const QuickTaskModal = ({ onClose, onAdd, onDelete = null, initialData = null, s
           timestamp: Date.now()
         });
       }
-      if (progress === 100 && !finalHistory.some((h) => Number(h.percentage) === 100)) {
+      const nowLogMs = Date.now();
+      const newest = finalHistory[0];
+      const recentlyLogged100 = newest && Number(newest.percentage) === 100 && nowLogMs - (newest.timestamp || 0) < 5e3;
+      if (progress === 100 && !recentlyLogged100 && (!(initialData == null ? void 0 : initialData.completed) || Number(initialData == null ? void 0 : initialData.progress) < 100 || !finalHistory.some((h) => Number(h.percentage) === 100))) {
         finalHistory.unshift({
-          id: "log_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          id: "log_" + nowLogMs + "_" + Math.random().toString(36).slice(2, 6),
           percentage: 100,
           note: "Completed",
-          timestamp: Date.now()
+          timestamp: nowLogMs
         });
       }
       const taskName = formatTaskText(text.trim());
-      onAdd(taskName, dueDate, dueTime, categories, progress, finalHistory, reminders, pinned);
+      onAdd(taskName, dueDate, dueTime, categories, progress, finalHistory, reminders, pinned, notepadSectionId || null);
       if (showToast2) {
         showToast2(initialData ? `Task "${taskName}" updated!` : "Quick task added!", null, (initialData == null ? void 0 : initialData.id) ? `task-${initialData.id}` : null);
       }
@@ -12503,7 +12962,7 @@ const QuickTaskModal = ({ onClose, onAdd, onDelete = null, initialData = null, s
                 });
               }
               const taskName = formatTaskText(text.trim()) || initialData.text;
-              onAdd(taskName, tgt.date, tgt.time, categories, progress, finalHistory, reminders, pinned);
+              onAdd(taskName, tgt.date, tgt.time, categories, progress, finalHistory, reminders, pinned, notepadSectionId || null);
               if (showToast2) showToast2(`Task "${taskName}" updated!`, null, (initialData == null ? void 0 : initialData.id) ? `task-${initialData.id}` : null);
               setIsClosing(true);
               setTimeout(() => {
@@ -12593,13 +13052,15 @@ const QuickTaskModal = ({ onClose, onAdd, onDelete = null, initialData = null, s
           type: "button",
           onClick: () => {
             setProgress(100);
+            const nowMs = Date.now();
             setProgressHistory((prev) => {
-              if (prev.some((h) => Number(h.percentage) === 100)) return prev;
+              const top = prev[0];
+              if (top && Number(top.percentage) === 100 && nowMs - (top.timestamp || 0) < 5e3) return prev;
               return [{
-                id: "log_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+                id: "log_" + nowMs + "_" + Math.random().toString(36).slice(2, 6),
                 percentage: 100,
                 note: "Completed",
-                timestamp: Date.now()
+                timestamp: nowMs
               }, ...prev];
             });
           },
@@ -12667,11 +13128,14 @@ const QuickTaskModal = ({ onClose, onAdd, onDelete = null, initialData = null, s
         },
         /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-[13px]" }, "add"),
         "Log"
-      )), progressHistory.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "progress-logs-scroll max-h-24 task-progress-timeline space-y-2 pr-1 py-1" }, progressHistory.map((item) => /* @__PURE__ */ React.createElement("div", { key: item.id, className: "relative flex flex-col gap-0.5 group pl-1" }, /* @__PURE__ */ React.createElement("div", { className: "task-progress-dot" }), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "text-[9px] font-black text-primary bg-primary/15 border border-primary/25 px-1.5 py-0.5 rounded leading-none shrink-0 font-montserrat" }, item.percentage, "%"), /* @__PURE__ */ React.createElement("span", { className: "text-[8.5px] font-medium text-white/40 font-montserrat truncate" }, (() => {
+      )), progressHistory.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "progress-logs-scroll max-h-24 task-progress-timeline space-y-2 pr-1 py-1" }, progressHistory.map((item) => /* @__PURE__ */ React.createElement("div", { key: item.id, className: "relative flex flex-col gap-0.5 group pl-1" }, /* @__PURE__ */ React.createElement("div", { className: "task-progress-dot" }), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "text-[9px] font-black text-primary bg-primary/15 border border-primary/25 px-1.5 py-0.5 rounded leading-none shrink-0 font-montserrat" }, item.percentage, "%"), /* @__PURE__ */ React.createElement("span", { className: "text-[8.5px] font-medium text-white/45 font-montserrat truncate" }, (() => {
         if (!item.timestamp) return "";
         const d = new Date(item.timestamp);
         if (isNaN(d.getTime())) return "";
-        return d.toLocaleDateString([], { month: "short", day: "numeric" }) + " \xB7 " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        const sameYear = d.getFullYear() === (/* @__PURE__ */ new Date()).getFullYear();
+        const dateStr = d.toLocaleDateString([], sameYear ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
+        const timeStr = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        return `${dateStr} \xB7 ${timeStr}`;
       })())), /* @__PURE__ */ React.createElement(
         "button",
         {
@@ -12681,7 +13145,36 @@ const QuickTaskModal = ({ onClose, onAdd, onDelete = null, initialData = null, s
           title: "Delete log"
         },
         /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-xs" }, "close")
-      )), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-cream-light/85 font-montserrat break-words pl-0.5 leading-snug" }, formatTaskText(item.note)))))), /* @__PURE__ */ React.createElement("div", { className: "space-y-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between px-1" }, /* @__PURE__ */ React.createElement("label", { className: "text-[9px] font-bold text-cream-light/40 uppercase tracking-[0.2em] font-montserrat" }, "Categories"), categories.length > 0 && /* (2026-07-13) Set manual category flag on clear. Prev: setCategories([]) */
+      )), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-cream-light/85 font-montserrat break-words pl-0.5 leading-snug" }, formatTaskText(item.note)))))), availableNotepadSections.length > 0 && !pinned && /* @__PURE__ */ React.createElement("div", { className: "qt-modal-section-picker space-y-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between px-1" }, /* @__PURE__ */ React.createElement("label", { className: "text-[9px] font-bold text-cream-light/40 uppercase tracking-[0.2em] font-montserrat" }, "Notepad Section"), notepadSectionId && /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: () => setNotepadSectionId(""),
+          className: "text-[9px] text-white/40 hover:text-red-400 font-montserrat font-bold"
+        },
+        "Default"
+      )), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-1.5" }, /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: () => setNotepadSectionId(""),
+          className: `h-6 px-2.5 rounded-full text-[9.5px] font-bold font-montserrat uppercase tracking-[0.1em] transition-all flex items-center justify-center ${!notepadSectionId ? "bg-white/15 text-cream-light border border-white/25" : "bg-white/[0.04] hover:bg-white/[0.08] text-cream-light/50 border border-white/[0.08]"}`
+        },
+        "By Date"
+      ), availableNotepadSections.map((sec) => {
+        const active = notepadSectionId === sec.id;
+        return /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            key: sec.id,
+            type: "button",
+            onClick: () => setNotepadSectionId(active ? "" : sec.id),
+            className: `h-6 px-2.5 rounded-full text-[9.5px] font-bold font-montserrat uppercase tracking-[0.1em] transition-all flex items-center gap-1 ${active ? "bg-amber-500/20 text-amber-300 border border-amber-400/40" : "bg-white/[0.04] hover:bg-white/[0.08] text-cream-light/60 hover:text-cream-light border border-white/[0.08]"}`
+          },
+          /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-[11px]" }, "bookmark_star"),
+          /* @__PURE__ */ React.createElement("span", null, sec.name)
+        );
+      }))), /* @__PURE__ */ React.createElement("div", { className: "space-y-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between px-1" }, /* @__PURE__ */ React.createElement("label", { className: "text-[9px] font-bold text-cream-light/40 uppercase tracking-[0.2em] font-montserrat" }, "Categories"), categories.length > 0 && /* (2026-07-13) Set manual category flag on clear. Prev: setCategories([]) */
       /* @__PURE__ */ React.createElement(
         "button",
         {
@@ -13203,7 +13696,19 @@ const App = () => {
   const [isTimerDone, setIsTimerDone] = useState(false);
   const [activeCollection2, setActiveCollection] = useState(() => localStorage.getItem("faiora_active_collection") || "tasks");
   const [isOffline, setIsOffline] = useState(() => typeof navigator !== "undefined" ? !navigator.onLine : false);
-  const [isProbing, setIsProbing] = useState(() => typeof navigator !== "undefined" && !navigator.onLine ? false : true);
+  const [isProbing, setIsProbing] = useState(() => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) return false;
+    try {
+      const cachedColl = localStorage.getItem("faiora_active_collection");
+      const cachedUser = JSON.parse(localStorage.getItem("faiora_cached_user") || "null");
+      const uid = (cachedUser == null ? void 0 : cachedUser.uid) || localStorage.getItem("faiora_last_uid") || "";
+      if (cachedColl && uid && (localStorage.getItem("faiora_quick_tasks_" + uid) || localStorage.getItem("faiora_notes_" + uid))) {
+        return false;
+      }
+    } catch {
+    }
+    return true;
+  });
   const [isFirstSyncDone, setIsFirstSyncDone] = useState(() => {
     try {
       const cachedUser = JSON.parse(localStorage.getItem("faiora_cached_user") || "null");
@@ -13276,11 +13781,30 @@ const App = () => {
   const [editingQuickTask, setEditingQuickTask] = useState(null);
   const [prefillDate, setPrefillDate] = useState(null);
   const [prefillCategory, setPrefillCategory] = useState(null);
+  const [prefillSection, setPrefillSection] = useState(null);
   const [isOnline, setIsOnline] = useState(typeof navigator !== "undefined" ? navigator.onLine : true);
   const [sharedNotes, setSharedNotes] = useState([]);
   const [publicNote, setPublicNote] = useState(null);
-  const [profileData2, setProfileData] = useState({});
-  const [settingsData2, setSettingsData] = useState({});
+  const [profileData2, setProfileData] = useState(() => {
+    try {
+      const cachedUser = JSON.parse(localStorage.getItem("faiora_cached_user") || "null");
+      const uid = (cachedUser == null ? void 0 : cachedUser.uid) || localStorage.getItem("faiora_last_uid") || "";
+      const saved = uid ? localStorage.getItem("faiora_profile_" + uid) : null;
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [settingsData2, setSettingsData] = useState(() => {
+    try {
+      const cachedUser = JSON.parse(localStorage.getItem("faiora_cached_user") || "null");
+      const uid = (cachedUser == null ? void 0 : cachedUser.uid) || localStorage.getItem("faiora_last_uid") || "";
+      const saved = uid ? localStorage.getItem("faiora_settings_" + uid) : null;
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
   const [videoSrc, setVideoSrc] = useState(null);
   useEffect(() => {
     if ((settingsData2 == null ? void 0 : settingsData2.bgVideoEnabled) === false) {
@@ -13444,9 +13968,14 @@ const App = () => {
             const serverHistory = Array.isArray(servItem.progressHistory) ? servItem.progressHistory : [];
             const historyMap = {};
             [...serverHistory, ...localHistory].forEach((h) => {
-              if (h.timestamp) historyMap[h.timestamp] = h;
+              if (!h) return;
+              const key = h.id || `${h.timestamp || 0}_${h.percentage || 0}_${h.note || ""}`;
+              historyMap[key] = h;
             });
-            merged.progressHistory = Object.values(historyMap).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+            merged.progressHistory = Object.values(historyMap).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+            if (localTS >= serverTS && localItem.notepadSectionId !== void 0) {
+              merged.notepadSectionId = localItem.notepadSectionId;
+            }
             const localCats = Array.isArray(localItem.categories) ? localItem.categories : [];
             const serverCats = Array.isArray(servItem.categories) ? servItem.categories : [];
             merged.categories = [.../* @__PURE__ */ new Set([...serverCats, ...localCats])];
@@ -14149,7 +14678,7 @@ const App = () => {
     includeNotes = true,
     includeQuickTasks = true
   }) => {
-    var _a, _b;
+    var _a, _b, _c;
     if (!uid || !data) {
       return { noteCount: 0, taskCount: 0, hasData: false };
     }
@@ -14170,6 +14699,11 @@ const App = () => {
       setNoteSections(fetchedSections);
       setProfileData(data.profile || {});
       setSettingsData(data.settings || {});
+      try {
+        localStorage.setItem("faiora_profile_" + uid, JSON.stringify(data.profile || {}));
+        localStorage.setItem("faiora_settings_" + uid, JSON.stringify(data.settings || {}));
+      } catch {
+      }
       setCloudFieldsCount(Object.keys(data).length);
       setGamification(nextGamification);
       scheduleCacheWrite("faiora_notes_" + uid, fetchedNotes, "notes cache");
@@ -14205,6 +14739,14 @@ const App = () => {
         try {
           localStorage.setItem("faiora_qt_visible_sections", JSON.stringify(cloudVisibleSections));
           window.dispatchEvent(new Event("faiora_qt_visible_sections_updated"));
+        } catch (e) {
+        }
+      }
+      const cloudCustomSections = Array.isArray(data.quickTaskCustomSections) ? data.quickTaskCustomSections : Array.isArray((_c = data.settings) == null ? void 0 : _c.quickTaskCustomSections) ? data.settings.quickTaskCustomSections : null;
+      if (cloudCustomSections && cloudCustomSections.length > 0) {
+        try {
+          localStorage.setItem("faiora_qt_custom_sections", JSON.stringify(cloudCustomSections));
+          window.dispatchEvent(new Event("faiora_qt_custom_sections_updated"));
         } catch (e) {
         }
       }
@@ -14316,7 +14858,7 @@ const App = () => {
   useEffect(() => {
     const triggerCheck = () => {
       if (FaioraNotifications.isSwReady()) {
-        FaioraNotifications.checkMissedNotifications();
+        FaioraNotifications.checkMissedNotifications(quickTasksRef.current);
       }
     };
     const timer = setTimeout(triggerCheck, 2e3);
@@ -14635,11 +15177,19 @@ const App = () => {
       const localQuickTaskTrash = normalizeQuickTasks(JSON.parse(localStorage.getItem(qtTrashKey) || "[]"));
       setTrashQuickTasks(localQuickTaskTrash);
       trashQuickTasksRef.current = localQuickTaskTrash;
-      FaioraNotifications.rescheduleAll(localQT);
       const localAlarms = JSON.parse(localStorage.getItem(alarmKey) || "[]");
       setAlarms(localAlarms);
       alarmsRef.current = localAlarms;
-      rescheduleAlarms(localAlarms);
+      setTimeout(() => {
+        try {
+          FaioraNotifications.rescheduleAll(localQT);
+        } catch {
+        }
+        try {
+          rescheduleAlarms(localAlarms);
+        } catch {
+        }
+      }, 250);
       coldBootNeedsUnifiedHydrationRef.current = !(localData.length > 0 || localQT.length > 0 || localNoteTrash.length > 0 || localQuickTaskTrash.length > 0);
       if (localData.length > 0 || localQT.length > 0 || localNoteTrash.length > 0 || localQuickTaskTrash.length > 0) {
         console.log("\u{1F680} [SYNC] Optimistic load success. UID: " + uid);
@@ -15468,7 +16018,7 @@ const App = () => {
       window.removeEventListener("online", handleOnlineBackup);
     };
   }, [user, createDailyBackup]);
-  const handleAddQuickTask = useCallback((text, dueDate = "", dueTime = "", categories = [], progress = 0, progressHistory = [], reminders = { "24h": false, "1h": true, "due": true }, pinned = false) => {
+  const handleAddQuickTask = useCallback((text, dueDate = "", dueTime = "", categories = [], progress = 0, progressHistory = [], reminders = { "24h": false, "1h": true, "due": true }, pinned = false, notepadSectionId = null, customId = null) => {
     if (dueDate) {
       FaioraNotifications.requestPermission().catch(() => {
       });
@@ -15484,7 +16034,7 @@ const App = () => {
     const now = Date.now();
     const isDone = progress === 100;
     const newTasks = chunks.map((line, idx) => ({
-      id: "qt_" + (now + idx) + "_" + Math.random().toString(36).slice(2, 7),
+      id: idx === 0 && customId ? String(customId) : "qt_" + (now + idx) + "_" + Math.random().toString(36).slice(2, 7),
       text: line,
       dueDate,
       dueTime,
@@ -15495,14 +16045,20 @@ const App = () => {
       progressHistory: Array.isArray(progressHistory) ? progressHistory : [],
       reminders: reminders || { "24h": false, "1h": true, "due": true },
       pinned: pinned || false,
+      notepadSectionId: pinned ? null : notepadSectionId || null,
       completed: isDone,
       completedAt: isDone ? now : null,
-      createdAt: now + idx
+      createdAt: now + idx,
+      updatedAt: now + idx
     }));
-    const updated = [...newTasks, ...quickTasksRef.current];
+    const existingIds = new Set((quickTasksRef.current || []).map((t) => String(t.id)));
+    const dedupedNew = newTasks.filter((t) => !existingIds.has(String(t.id)));
+    if (!dedupedNew.length) return;
+    const updated = [...dedupedNew, ...quickTasksRef.current];
     handleUpdateQuickTasks(updated);
   }, [handleUpdateQuickTasks]);
-  const handleUpdateQuickTask = (id, text, dueDate, dueTime, categories = [], progress = void 0, progressHistory = void 0, reminders = void 0, pinned = void 0) => {
+  const handleUpdateQuickTask = (id, text, dueDate, dueTime, categories = [], progress = void 0, progressHistory = void 0, reminders = void 0, pinned = void 0, notepadSectionId = void 0) => {
+    var _a;
     if (dueDate) {
       FaioraNotifications.requestPermission().catch(() => {
       });
@@ -15513,14 +16069,17 @@ const App = () => {
       if (!isNaN(dt.getTime())) dueTimestamp = dt.getTime();
     }
     const cats = Array.isArray(categories) ? categories.map((c) => c.trim()).filter(Boolean) : categories ? [String(categories).trim()] : [];
-    const targetIndex = quickTasks2.findIndex((t) => t.id === id);
+    const currentList = quickTasksRef.current || quickTasks2 || [];
+    const targetIndex = currentList.findIndex((t) => String(t.id) === String(id));
     if (targetIndex > -1) {
-      const updated = [...quickTasks2];
+      const updated = [...currentList];
       const original = updated[targetIndex];
       const taskProg = progress !== void 0 ? progress : original.progress !== void 0 ? original.progress : original.completed ? 100 : 0;
-      const isDone = progress !== void 0 ? progress === 100 : original.completed;
+      const isDone = progress !== void 0 ? Number(progress) >= 100 : !!original.completed;
       const lastProg = taskProg > 0 && taskProg < 100 ? taskProg : original.lastProgress ?? null;
-      const taskHistory = progressHistory !== void 0 ? progressHistory : original.progressHistory || [];
+      const taskHistory = progressHistory !== void 0 ? progressHistory : Array.isArray(original.progressHistory) ? original.progressHistory : [];
+      const nextPinned = pinned !== void 0 ? pinned : original.pinned || false;
+      const nextSectionId = nextPinned ? null : notepadSectionId !== void 0 ? notepadSectionId || null : original.notepadSectionId || null;
       const updatedTask = {
         ...original,
         text: formatTaskText(text),
@@ -15531,14 +16090,18 @@ const App = () => {
         category: cats[0] || "",
         progress: taskProg,
         progressHistory: taskHistory,
-        reminders: reminders !== void 0 ? reminders : original.reminders || { "24h": true, "1h": true, "due": true },
-        pinned: pinned !== void 0 ? pinned : original.pinned || false,
+        reminders: reminders !== void 0 ? reminders : original.reminders || { "24h": false, "1h": true, "due": true },
+        pinned: nextPinned,
+        notepadSectionId: nextSectionId,
         lastProgress: lastProg ?? null,
         completed: isDone,
         completedAt: isDone && !original.completed ? Date.now() : isDone ? original.completedAt : null,
         updatedAt: Date.now()
       };
       updated[targetIndex] = updatedTask;
+      if ((_a = window.FaioraNativeAlarmBridge) == null ? void 0 : _a.markTaskCompleted) {
+        window.FaioraNativeAlarmBridge.markTaskCompleted(String(id), isDone);
+      }
       FaioraNotifications.cancelForTask(id);
       if (!isDone && dueDate) {
         setTimeout(() => {
@@ -15697,23 +16260,26 @@ const App = () => {
       const nextCompleted = !original.completed;
       let nextProgress;
       let nextLastProgress = original.lastProgress;
-      let nextProgressHistory = Array.isArray(original.progressHistory) ? [...original.progressHistory] : [];
+      const originalHistory = Array.isArray(original.progressHistory) ? [...original.progressHistory] : [];
+      let nextProgressHistory = [...originalHistory];
       if (nextCompleted) {
         if (original.progress > 0 && original.progress < 100) {
           nextLastProgress = original.progress;
         }
         nextProgress = 100;
-        if (!nextProgressHistory.some((h) => Number(h.percentage) === 100)) {
+        const nowMs = Date.now();
+        const topEntry = nextProgressHistory[0];
+        const isRecentDup = topEntry && Number(topEntry.percentage) === 100 && nowMs - (topEntry.timestamp || 0) < 5e3;
+        if (!isRecentDup) {
           nextProgressHistory.unshift({
-            id: "log_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+            id: "log_" + nowMs + "_" + Math.random().toString(36).slice(2, 6),
             percentage: 100,
             note: "Completed",
-            timestamp: Date.now()
+            timestamp: nowMs
           });
         }
       } else {
         nextProgress = original.lastProgress !== void 0 && original.lastProgress > 0 && original.lastProgress < 100 ? original.lastProgress : original.progress > 0 && original.progress < 100 ? original.progress : 0;
-        nextProgressHistory = nextProgressHistory.filter((h) => !(Number(h.percentage) === 100 && h.note === "Completed"));
       }
       const updatedTask = {
         ...original,
@@ -15721,7 +16287,8 @@ const App = () => {
         progress: nextProgress ?? (nextCompleted ? 100 : 0),
         progressHistory: nextProgressHistory,
         lastProgress: nextLastProgress ?? null,
-        completedAt: nextCompleted ? Date.now() : null
+        completedAt: nextCompleted ? Date.now() : null,
+        updatedAt: Date.now()
       };
       updated[targetIndex] = updatedTask;
       const taskName = (original.text || "Task").trim();
@@ -15751,7 +16318,8 @@ const App = () => {
                 completed: false,
                 completedAt: null,
                 progress: originalProgress,
-                lastProgress: originalLastProgress
+                lastProgress: originalLastProgress,
+                progressHistory: originalHistory
               };
               handleUpdateQuickTasks(reverted);
               syncQuickTaskToNotes(id, false);
@@ -15854,19 +16422,31 @@ const App = () => {
           } else if (item.action === "tomorrow") {
             onTomorrowAction({ detail: { taskId: item.taskId } });
           } else if (item.action === "add_new" && item.text) {
-            const nowL = /* @__PURE__ */ new Date();
-            const hL = nowL.getHours(), mL = nowL.getMinutes();
-            let laterSlot = { date: getTomorrow(), time: "10:00" };
-            if (!(hL >= 22 || hL === 0 && mL > 30 || hL > 0 && hL < 6)) {
-              const isNight1h = hL >= 20 && hL < 22 || hL === 0 && mL <= 30;
-              const ld = new Date(nowL.getTime() + (isNight1h ? 1 : 4) * 36e5);
-              ld.setMinutes(Math.round(ld.getMinutes() / 10) * 10, 0, 0);
-              if (formatDateLocal(ld) === formatDateLocal(nowL) && ld.getHours() < 22) {
-                laterSlot = { date: formatDateLocal(nowL), time: `${String(ld.getHours()).padStart(2, "0")}:${String(ld.getMinutes()).padStart(2, "0")}` };
+            const alreadyExists = (quickTasksRef.current || []).some((t) => String(t.id) === String(item.taskId));
+            if (alreadyExists) return;
+            let dueDate = item.dueDate !== void 0 ? String(item.dueDate || "") : null;
+            let dueTime = item.dueTime !== void 0 ? String(item.dueTime || "") : null;
+            if (dueDate === null) {
+              const nowL = /* @__PURE__ */ new Date();
+              const hL = nowL.getHours(), mL = nowL.getMinutes();
+              let laterSlot = { date: getTomorrow(), time: "10:00" };
+              if (!(hL >= 22 || hL === 0 && mL > 30 || hL > 0 && hL < 6)) {
+                const isNight1h = hL >= 20 && hL < 22 || hL === 0 && mL <= 30;
+                const ld = new Date(nowL.getTime() + (isNight1h ? 1 : 4) * 36e5);
+                ld.setMinutes(Math.round(ld.getMinutes() / 10) * 10, 0, 0);
+                if (formatDateLocal(ld) === formatDateLocal(nowL) && ld.getHours() < 22) {
+                  laterSlot = { date: formatDateLocal(nowL), time: `${String(ld.getHours()).padStart(2, "0")}:${String(ld.getMinutes()).padStart(2, "0")}` };
+                }
               }
+              dueDate = laterSlot.date;
+              dueTime = laterSlot.time;
             }
-            handleAddQuickTask(String(item.text).trim(), laterSlot.date, laterSlot.time);
-            showToast2("Task added for Later");
+            const cats = Array.isArray(item.categories) ? item.categories : [];
+            const rems = item.reminders && typeof item.reminders === "object" ? item.reminders : { "24h": false, "1h": true, "due": true };
+            const isPinned = !!item.pinned;
+            const secId = item.notepadSectionId || null;
+            handleAddQuickTask(String(item.text).trim(), dueDate, dueTime || "", cats, 0, [], rems, isPinned, secId, item.taskId);
+            if (!item.syncedToCloud) showToast2("Task added");
           }
         });
       } catch (err) {
@@ -15948,9 +16528,59 @@ const App = () => {
       window.history.back();
     }
   }, []);
-  const handleOpenQuickTaskModal = useCallback((date = null, prefillCategory2 = null) => {
+  useEffect(() => {
+    const bridge = window.FaioraNativeAlarmBridge;
+    if (!(bridge == null ? void 0 : bridge.syncAuthContext)) return;
+    const pushContext = async () => {
+      try {
+        const cu = auth.currentUser;
+        const uid = (cu == null ? void 0 : cu.uid) || (user == null ? void 0 : user.uid) || "";
+        if (!uid) return;
+        const coll = quickTasksCollection || activeCollection2 || "tasks";
+        const idToken = cu ? await cu.getIdToken(false).catch(() => "") : "";
+        const refreshToken = (cu == null ? void 0 : cu.refreshToken) || "";
+        const cats = (() => {
+          try {
+            return localStorage.getItem("faiora_qt_categories") || "[]";
+          } catch {
+            return "[]";
+          }
+        })();
+        const secs = (() => {
+          try {
+            return localStorage.getItem("faiora_qt_custom_sections") || "[]";
+          } catch {
+            return "[]";
+          }
+        })();
+        bridge.syncAuthContext(
+          String(uid),
+          String(coll),
+          String(idToken || ""),
+          String(refreshToken || ""),
+          String((firebaseConfig == null ? void 0 : firebaseConfig.apiKey) || ""),
+          String((firebaseConfig == null ? void 0 : firebaseConfig.projectId) || "faiora-24f4a"),
+          cats,
+          secs
+        );
+      } catch (e) {
+      }
+    };
+    pushContext();
+    const onMetaUpdate = () => pushContext();
+    window.addEventListener("faiora_qt_categories_updated", onMetaUpdate);
+    window.addEventListener("faiora_qt_custom_sections_updated", onMetaUpdate);
+    const refreshTimer = setInterval(pushContext, 40 * 60 * 1e3);
+    return () => {
+      window.removeEventListener("faiora_qt_categories_updated", onMetaUpdate);
+      window.removeEventListener("faiora_qt_custom_sections_updated", onMetaUpdate);
+      clearInterval(refreshTimer);
+    };
+  }, [user == null ? void 0 : user.uid, activeCollection2, quickTasksCollection]);
+  const handleOpenQuickTaskModal = useCallback((date = null, prefillCat = null, sectionId = null) => {
     setPrefillDate(date);
-    setPrefillCategory(prefillCategory2);
+    setPrefillCategory(prefillCat);
+    setPrefillSection(sectionId);
     setEditingQuickTask(null);
     setIsQuickTaskModalOpen(true);
   }, []);
@@ -15958,6 +16588,7 @@ const App = () => {
     setIsQuickTaskModalOpen(false);
     setPrefillDate(null);
     setPrefillCategory(null);
+    setPrefillSection(null);
     if (window.history.state && (window.history.state.modal === "quickTask" || window.history.state.modal === "quicktask")) {
       closingViaCode.current = true;
       window.history.back();
@@ -16554,12 +17185,14 @@ const App = () => {
       onTransitionStart: () => setIsTransitioning(true),
       onTransitionEnd: () => setIsTransitioning(false)
     },
-    /* @__PURE__ */ React.createElement(Route, { path: "/", element: /* @__PURE__ */ React.createElement(DashboardPage, { user, notes: notes2, quickTasks: quickTasks2, alarms: alarms2, onOpenCreator: handleOpenCreator, onEditNote: handleRequestEditNote, onReorderPriorityNote: handleReorderPriorityNote, onToggleQuickTask: handleToggleQuickTask, onAddQuickTaskClick: (cat) => {
-      handleOpenQuickTaskModal(null, typeof cat === "string" ? cat : null);
+    /* @__PURE__ */ React.createElement(Route, { path: "/", element: /* @__PURE__ */ React.createElement(DashboardPage, { user, notes: notes2, quickTasks: quickTasks2, alarms: alarms2, onOpenCreator: handleOpenCreator, onEditNote: handleRequestEditNote, onReorderPriorityNote: handleReorderPriorityNote, onToggleQuickTask: handleToggleQuickTask, onAddQuickTaskClick: (arg) => {
+      if (arg && typeof arg === "object" && arg.sectionId) handleOpenQuickTaskModal(null, null, arg.sectionId);
+      else handleOpenQuickTaskModal(null, typeof arg === "string" ? arg : null, null);
     }, onDeleteQuickTask: handleDeleteQuickTask, onUpdateQuickTask: handleUpdateQuickTask, onUpdateQuickTasks: handleUpdateQuickTasks, onEditQuickTask: handleOpenQuickTaskEditor, editingQuickTask, setEditingQuickTask, isQuickTaskModalOpen, setIsQuickTaskModalOpen, onRemoveReminder: handleRemoveReminder, isProbing, isFirstSyncDone, pomodoroTime, isPomodoroActive, setIsPomodoroActive, showToast: showToast2, onUpdateNote: handleUpdateNoteLocal, activeCollection: activeCollection2 }) }),
     /* @__PURE__ */ React.createElement(Route, { path: "/notes", element: /* @__PURE__ */ React.createElement(NotesPage, { user, notes: notes2, onOpenCreator: handleOpenCreator, onEditNote: handleRequestEditNote, noteSections, onAddSection: handleAddSection, onDeleteSection: handleDeleteSection, onMoveNote: handleMoveNoteToSection, onReorderNote: handleReorderNote, onRemoveReminder: handleRemoveReminder, onBulkUpdate: handleBulkUpdate, onBulkDelete: handleBulkDelete, isProbing, isFirstSyncDone, pomodoroTime, isPomodoroActive }) }),
-    /* @__PURE__ */ React.createElement(Route, { path: "/quick-tasks", element: /* @__PURE__ */ React.createElement(QuickTasksPage, { user, quickTasks: quickTasks2, onOpenCreator: handleOpenCreator, onToggleQuickTask: handleToggleQuickTask, onAddQuickTaskClick: () => {
-      handleOpenQuickTaskModal();
+    /* @__PURE__ */ React.createElement(Route, { path: "/quick-tasks", element: /* @__PURE__ */ React.createElement(QuickTasksPage, { user, quickTasks: quickTasks2, onOpenCreator: handleOpenCreator, onToggleQuickTask: handleToggleQuickTask, onAddQuickTaskClick: (arg) => {
+      if (arg && typeof arg === "object" && arg.sectionId) handleOpenQuickTaskModal(null, null, arg.sectionId);
+      else handleOpenQuickTaskModal();
     }, onDeleteQuickTask: handleDeleteQuickTask, onUpdateQuickTasks: handleUpdateQuickTasks, onUpdateQuickTask: handleUpdateQuickTask, onEditQuickTask: handleOpenQuickTaskEditor, isProbing, isFirstSyncDone, pomodoroTime, isPomodoroActive, showToast: showToast2, notes: notes2, onUpdateNote: handleUpdateNoteLocal, activeCollection: activeCollection2 }) }),
     /* @__PURE__ */ React.createElement(Route, { path: "/calendar", element: /* @__PURE__ */ React.createElement(
       CalendarPage,
@@ -16604,6 +17237,7 @@ const App = () => {
     {
       prefillDate,
       prefillCategory,
+      prefillSection,
       onClose: handleCloseQuickTaskModal,
       onAdd: handleAddQuickTask,
       showToast: showToast2,
@@ -16619,8 +17253,8 @@ const App = () => {
       showToast: showToast2,
       quickTasks: quickTasks2,
       settingsData: settingsData2,
-      onAdd: (text, date, time, categories, progress, progressHistory, reminders, pinned) => {
-        handleUpdateQuickTask(editingQuickTask.id, text, date, time, categories, progress, progressHistory, reminders, pinned);
+      onAdd: (text, date, time, categories, progress, progressHistory, reminders, pinned, notepadSectionId) => {
+        handleUpdateQuickTask(editingQuickTask.id, text, date, time, categories, progress, progressHistory, reminders, pinned, notepadSectionId);
       }
     }
   ), activeAlarmAlert && typeof document !== "undefined" && ReactDOM.createPortal(

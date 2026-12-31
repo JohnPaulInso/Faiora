@@ -61,10 +61,12 @@ $redundantWwwFiles = @(
     "$root\www\assets\fonts\material-symbols-outlined.ttf",
     "$root\www\assets\new_logo.png",
     "$root\www\assets\apk_new_logo.png",
-    # (2026-07-13) Ignore graphify folders in APK build. Prev: not ignored
+    # (2026-07-13) Ignore graphify & landing assets in APK build. Prev: bundled
     "$root\www\graphify-out",
     "$root\www\graphify",
-    "$root\android\app\src\main\assets\public\graphify-out"
+    "$root\www\assets\landing",
+    "$root\android\app\src\main\assets\public\graphify-out",
+    "$root\android\app\src\main\assets\public\assets\landing"
 )
 foreach ($rf in $redundantWwwFiles) {
     if (Test-Path $rf) {
@@ -84,18 +86,26 @@ if (Test-Path $tnpPath) {
     if (-not $tnpContent.Contains("faiora_completed_tasks")) {
         $replacement = @"
         JSObject notificationJson = storage.getSavedNotificationAsJSObject(Integer.toString(id));
+        // (2026-07-13) Block completed tasks from extra/data & deduplicate. Prev: extra only
         if (notificationJson == null) {
             return;
         }
-        LocalNotificationsPlugin.fireReceived(notificationJson);
         int postNotificationId = id;
         JSObject extra = notificationJson.getJSObject("extra");
+        if (extra == null) extra = notificationJson.getJSObject("data");
         if (extra != null) {
             String taskId = extra.getString("taskId");
             if (taskId != null && !taskId.isEmpty()) {
                 android.content.SharedPreferences sp = context.getSharedPreferences("faiora_completed_tasks", android.content.Context.MODE_PRIVATE);
                 if (sp != null && sp.getBoolean(taskId, false)) {
                     storage.deleteNotification(Integer.toString(id));
+                    try {
+                        notificationManager.cancel(id);
+                        notificationManager.cancel(Math.abs(("faiora-task-" + taskId).hashCode()));
+                        notificationManager.cancel(Math.abs(("faiora-sched-1h-" + taskId).hashCode()));
+                        notificationManager.cancel(Math.abs(("faiora-sched-due-" + taskId).hashCode()));
+                        notificationManager.cancel(Math.abs(("faiora-sched-24h-" + taskId).hashCode()));
+                    } catch (Exception e) {}
                     return;
                 }
                 int hash = ("faiora-task-" + taskId).hashCode();
@@ -107,6 +117,7 @@ if (Test-Path $tnpPath) {
                 } catch (Exception e) {}
             }
         }
+        LocalNotificationsPlugin.fireReceived(notificationJson);
         notificationManager.notify(postNotificationId, notification);
 "@
         $regex = '(?s)JSObject notificationJson = storage\.getSavedNotificationAsJSObject\(Integer\.toString\(id\)\);.*?notificationManager\.notify\([^;]+, notification\);'

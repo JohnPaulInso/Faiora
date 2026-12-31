@@ -44,7 +44,33 @@ const messaging = firebase.messaging();
 // This fires when a push message arrives and the app is NOT in the foreground.
 // The notification is automatically shown by Firebase SDK if a 'notification'
 // payload is present. This handler is for data-only messages or custom logic.
-messaging.onBackgroundMessage((payload) => {
+// (2026-07-13) Helper to check completed task IDs in SW cache. Prev: none
+const COMPLETED_CACHE_NAME = 'faiora-completed-state-v1';
+const COMPLETED_CACHE_URL = '/__faiora_completed_ids__';
+
+async function getCompletedTaskIdSet() {
+    try {
+        const cache = await caches.open(COMPLETED_CACHE_NAME);
+        const res = await cache.match(COMPLETED_CACHE_URL);
+        if (!res) return new Set();
+        const arr = await res.json();
+        return new Set(Array.isArray(arr) ? arr.map(String) : []);
+    } catch (e) {
+        return new Set();
+    }
+}
+
+async function saveCompletedTaskIds(ids = []) {
+    try {
+        const cache = await caches.open(COMPLETED_CACHE_NAME);
+        const unique = Array.from(new Set((ids || []).map(String)));
+        await cache.put(COMPLETED_CACHE_URL, new Response(JSON.stringify(unique), {
+            headers: { 'Content-Type': 'application/json' }
+        }));
+    } catch (e) {}
+}
+
+messaging.onBackgroundMessage(async (payload) => {
     console.log('🔥 [SW] Background message received:', payload);
 
     // Handle Data-only messages from Cloud Functions
@@ -52,6 +78,11 @@ messaging.onBackgroundMessage((payload) => {
         const title = payload.data.title || '🔥 Faiora Reminder';
         const body = payload.data.body || 'You have a task due!';
         const taskId = payload.data.taskId || Date.now();
+        // (2026-07-13) Drop push if task already marked completed. Prev: always shown
+        const completedSet = await getCompletedTaskIdSet();
+        if (taskId && completedSet.has(String(taskId))) {
+            return;
+        }
 
         return self.registration.showNotification(title, {
             body: body,
@@ -104,6 +135,18 @@ self.addEventListener('message', (event) => {
     if (data && data.type === 'CANCEL_NOTIFICATION') {
         self.registration.getNotifications({ tag: data.tag }).then(notifications => {
             notifications.forEach(n => n.close());
+        });
+    }
+
+    // (2026-07-13) Sync completed task IDs to suppress stale pushes. Prev: none
+    if (data && data.type === 'SYNC_COMPLETED_TASKS') {
+        saveCompletedTaskIds(data.ids || []);
+    }
+    if (data && data.type === 'MARK_TASK_COMPLETED' && data.taskId) {
+        getCompletedTaskIdSet().then(set => {
+            if (data.completed) set.add(String(data.taskId));
+            else set.delete(String(data.taskId));
+            return saveCompletedTaskIds(Array.from(set));
         });
     }
 });
@@ -186,15 +229,32 @@ self.addEventListener('notificationclick', (event) => {
 // --------------------------------------------------------------------------
 // SECTION: SW-LIFECYCLE — Install, Activate & Offline Cache
 // --------------------------------------------------------------------------
-// (2026-07-13) Bump cache name to v2 and purge old caches. Prev: v1
-const CACHE_NAME = 'faiora-offline-v2';
+// (2026-07-13) Upgrade to v4 full-asset cache & SWR strategy. Prev: v2 partial
+const CACHE_NAME = 'faiora-offline-v4';
 const PRECACHE_ASSETS = [
     './',
     './index.html',
     './style.css',
     './manifest.json',
     './logo.png',
+    './applogo.png',
+    './favicon.png',
     './tailwind.cdn.js',
+    'assets/fonts/montserrat-latin.woff2',
+    'assets/fonts/montserrat-latin-ext.woff2',
+    'assets/fonts/inter-latin.woff2',
+    'assets/fonts/newsreader-latin.woff2',
+    'assets/fonts/material-symbols-outlined.woff2',
+    'assets/nav_icons/home_filled.png',
+    'assets/nav_icons/home_outline.png',
+    'assets/nav_icons/notes_filled.png',
+    'assets/nav_icons/notes_outline.png',
+    'assets/nav_icons/quick_tasks_filled.png',
+    'assets/nav_icons/quick_tasks_outline.png',
+    'assets/nav_icons/alarms_filled.png',
+    'assets/nav_icons/alarms_outline.png',
+    'assets/nav_icons/calendar_filled.png',
+    'assets/nav_icons/calendar_outline.png',
     'assets/vendor/react.production.min.js',
     'assets/vendor/react-dom.production.min.js',
     'assets/vendor/history.production.min.js',
@@ -210,15 +270,21 @@ const PRECACHE_ASSETS = [
 self.addEventListener('install', (event) => {
     self.skipWaiting();
     event.waitUntil(
-        caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_ASSETS).catch(() => {}))
+        caches.open(CACHE_NAME).then((cache) =>
+            Promise.allSettled(PRECACHE_ASSETS.map((asset) => cache.add(asset).catch(() => {})))
+        )
     );
 });
 
 self.addEventListener('activate', (event) => {
-    // (2026-07-13) Claim clients immediately on SW activation. Prev: no claim
+    // (2026-07-13) Purge legacy caches while keeping completed state. Prev: wiped all
     event.waitUntil(
         caches.keys().then((keys) =>
-            Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+            Promise.all(
+                keys
+                    .filter((k) => k !== CACHE_NAME && k !== COMPLETED_CACHE_NAME)
+                    .map((k) => caches.delete(k))
+            )
         ).then(() => self.clients.claim())
     );
 });
@@ -227,36 +293,62 @@ self.addEventListener('fetch', (event) => {
     if (event.request.method !== 'GET') return;
     const url = new URL(event.request.url);
     if (!url.protocol.startsWith('http')) return;
-    if (url.origin.includes('firestore.googleapis.com') || url.origin.includes('identitytoolkit')) return;
+    if (url.origin.includes('firestore.googleapis.com') || url.origin.includes('identitytoolkit') || url.origin.includes('securetoken.googleapis.com')) return;
 
-    // (2026-07-13) Network-first for navigation requests. Prev: cache-first
-    if (event.request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/' || url.pathname.endsWith('/')) {
+    const isLocalDev = url.hostname === '127.0.0.1' || url.hostname === 'localhost';
+    const isNavigation = event.request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/' || url.pathname.endsWith('/');
+
+    // (2026-07-13) SWR cache-first for fast prod boot, network-first on dev. Prev: always network
+    if (isNavigation) {
+        if (isLocalDev) {
+            event.respondWith(
+                fetch(event.request).then((res) => {
+                    if (res && res.status === 200) {
+                        const clone = res.clone();
+                        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+                    }
+                    return res;
+                }).catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html') || caches.match('./')))
+            );
+            return;
+        }
         event.respondWith(
-            fetch(event.request).then((res) => {
-                if (res && res.status === 200) {
-                    const clone = res.clone();
-                    caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-                }
-                return res;
-            }).catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html') || caches.match('./')))
+            caches.match(event.request).then((cached) => {
+                const networkFetch = fetch(event.request).then((res) => {
+                    if (res && res.status === 200) {
+                        const clone = res.clone();
+                        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+                    }
+                    return res;
+                }).catch(() => cached || caches.match('./index.html') || caches.match('./'));
+                return cached || networkFetch;
+            })
         );
         return;
     }
 
+    // (2026-07-13) Cache-first with background refresh for static assets. Prev: cache-only
     event.respondWith(
         caches.match(event.request).then((cached) => {
-            if (cached) return cached;
+            if (cached) {
+                if (!isLocalDev && url.origin === self.location.origin && (url.pathname.endsWith('.js') || url.pathname.endsWith('.css'))) {
+                    event.waitUntil(
+                        fetch(event.request).then((res) => {
+                            if (res && res.status === 200) {
+                                return caches.open(CACHE_NAME).then((cache) => cache.put(event.request, res));
+                            }
+                        }).catch(() => {})
+                    );
+                }
+                return cached;
+            }
             return fetch(event.request).then((res) => {
-                if (res && res.status === 200 && (url.origin === self.location.origin || url.pathname.endsWith('.js'))) {
+                if (res && res.status === 200 && (url.origin === self.location.origin || url.pathname.endsWith('.js') || url.pathname.endsWith('.woff2'))) {
                     const clone = res.clone();
                     caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
                 }
                 return res;
-            }).catch(() => {
-                if (event.request.mode === 'navigate') {
-                    return caches.match('./index.html') || caches.match('./');
-                }
-            });
+            }).catch(() => caches.match('./index.html') || caches.match('./'));
         })
     );
 });

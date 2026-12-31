@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+    <meta charset="utf-8">
+    <!-- (2026-07-13) Redirect live server to main app. Prev: opened landing -->
+    <script>(function(){var h=location.hostname;if((h==='127.0.0.1'||h==='localhost')&&location.search.indexOf('landing=1')===-1){location.replace('./index.html'+(location.hash||'#/'));}})();</script>
+    <!-- (2026-07-13) Add Faiora showcase landing page metadata. Prev: none -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Faiora — Ignite Your Productivity | Notetaking &amp; Digital Planning</title>
+    <meta name="description" content="Ignite Your Productivity — A Fiery Approach to Notetaking &amp; Digital Planning. Free across Web PWA and Native Android APK with 3-way offline Firestore sync.">
+    <meta property="og:title" content="Faiora — Ignite Your Productivity">
+    <meta property="og:description" content="A Fiery Approach to Notetaking &amp; Digital Planning.">
+    <meta property="og:image" content="https://johnpaulinso.github.io/Faiora/logo.png">
+    <meta property="og:url" content="https://johnpaulinso.github.io/Faiora/#/">
+
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon.png?v=2">
+    <link rel="apple-touch-icon" sizes="192x192" href="favicon-192.png?v=2">
+    <link rel="manifest" href="manifest.json">
+
+    <link rel="preload" href="assets/fonts/montserrat-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="assets/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="assets/fonts/material-symbols-outlined.woff2" as="font" type="font/woff2" crossorigin>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,600&display=swap">
+
+    <link rel="stylesheet" href="css/landing.css">
+</head>
+<body>
+    <!-- Ambient Fiery Background Video & Rising Ember Particle Canvas -->
+    <video id="faiora-bg-video" class="faiora-bg-video" autoplay loop muted playsinline></video>
+    <canvas id="faiora-ember-canvas" aria-hidden="true"></canvas>
+
+    <!-- Authentic Faiora Fire-Wipe Spritesheet Transition Overlay -->
+    <div id="faiora-fire-wipe-overlay" class="faiora-fire-wipe-overlay" aria-hidden="true">
+        <div class="faiora-fire-wipe-sprite"></div>
+    </div>
+
+    <!-- Main Landing Page Shell -->
+    <div id="faiora-landing-root" class="faiora-page-wrapper">
+
+        <!-- Compact Floating Sticky Header (60px height) -->
+        <header id="faiora-top-navbar" class="faiora-sticky-navbar">
+            <div class="container-shell navbar-inner">
+                <a href="https://johnpaulinso.github.io/Faiora/#/" class="navbar-brand" aria-label="Faiora Home">
+                    <img src="applogo_without_bg.png" alt="Faiora Fire Logo" class="navbar-brand-logo fire-logo-animated">
+                    <span class="navbar-brand-title">FAIORA</span>
+                </a>
+
+                <!-- Centered Pill Navigation Container -->
+                <nav class="navbar-pill-nav" aria-label="Primary Navigation">
+                    <a href="#features" class="navbar-pill-link active">Features</a>
+                    <a href="#interactive-studio" class="navbar-pill-link">Interactive Studio</a>
+                    <a href="#platforms" class="navbar-pill-link">Web &amp; Android APK</a>
+                    <a href="#how-sync-works" class="navbar-pill-link">How Sync Works</a>
+                    <a href="#faq" class="navbar-pill-link">FAQ</a>
+                </nav>
+
+                <!-- Right Header CTA Buttons -->
+                <div class="navbar-cta-group">
+                    <a href="https://johnpaulinso.github.io/Faiora/#/" class="btn-nav-web">
+                        <span class="material-symbols-outlined" style="font-size:17px;">open_in_new</span>
+                        <span>Open Web App</span>
+                    </a>
+                    <a href="faiora.apk" download class="btn-nav-apk">
+                        <span class="material-symbols-outlined" style="font-size:17px;">android</span>
+                        <span>Download Android APK</span>
+                    </a>
+                </div>
+            </div>
+        </header>
+
+        <!-- Hero Section with 3D Angled Hardware Trio (No Eyebrow Badges, No Pricing) -->
+        <section id="hero-showcase" class="hero-showcase-section">
+            <div class="container-shell hero-grid">
+                <!-- Left Hero Copy Column -->
+                <div id="hero-copy-block" class="hero-copy-column">
+                    <h1 class="hero-headline">
+                        <span class="hero-headline-line">Ignite Your</span>
+                        <span class="hero-headline-line">Daily Focus &amp;</span>
+                        <span class="hero-headline-gradient">Fiery Productivity.</span>
+                    </h1>
+
+                    <p class="hero-value-prop">
+                        A fiery approach to notetaking and digital planning. Capture rich notebooks, speech-to-text quick tasks, native lock-screen alarms, and deadline calendars with instant 3-way offline-first cloud sync across Web and Android.
+                    </p>
+
+                    <ul class="hero-check-list">
+                        <li class="hero-check-item">
+                            <span class="hero-check-icon"><span class="material-symbols-outlined">check</span></span>
+                            <span>Rich categorized notebooks with interactive SVG charts, PIN locks &amp; 1-click cloud sharing</span>
+                        </li>
+                        <li class="hero-check-item">
+                            <span class="hero-check-icon"><span class="material-symbols-outlined">check</span></span>
+                            <span>Native Android lock-screen swipe alarms, custom ringtones &amp; pull-down notification actions</span>
+                        </li>
+                        <li class="hero-check-item">
+                            <span class="hero-check-icon"><span class="material-symbols-outlined">check</span></span>
+                            <span>Offline-first 3-way Firestore merge engine with automated daily cloud backups</span>
+                        </li>
+                    </ul>
+
+                    <div class="hero-cta-row">
+                        <a href="https://johnpaulinso.github.io/Faiora/#/" class="btn-primary-fire">
+                            <span class="material-symbols-outlined">rocket_launch</span>
+                            <span>Launch Web App</span>
+                        </a>
+                        <a href="faiora.apk" download class="btn-secondary-glass">
+                            <span class="material-symbols-outlined">download</span>
+                            <span>Download Android APK</span>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Right Column: Overlapping 3D Angled Hardware Showcase -->
+                <div id="hero-hardware-trio" class="hardware-trio-stage" aria-label="Faiora Cross-Device 3D Hardware Showcase">
+                    <div class="hardware-ambient-glow"></div>
+
+                    <!-- Center/Back: 3D Space-Gray Laptop Frame -->
+                    <div class="device-3d-laptop">
+                        <div class="laptop-lid-bezel">
+                            <div class="laptop-camera-notch">
+                                <span class="laptop-camera-lens"></span>
+                            </div>
+                            <div class="laptop-viewport-screen">
+                                <img src="assets/landing/screenshots/01-dashboard-desktop.png" alt="Faiora Desktop Home Dashboard" class="device-screen-img">
+                            </div>
+                        </div>
+                        <div class="laptop-aluminum-base">
+                            <div class="laptop-base-lip"></div>
+                        </div>
+                    </div>
+
+                    <!-- Bottom-Left (Overlapping): 3D Tablet Frame with Left-Side Extruded Edge -->
+                    <div class="device-3d-tablet">
+                        <div class="tablet-frame-body">
+                            <div class="tablet-viewport-screen">
+                                <img src="assets/landing/screenshots/02-notes-tablet.png" alt="Faiora Tablet Rich Notes View" class="device-screen-img">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Bottom-Right (Overlapping): 3D Smartphone Frame with Dynamic Island & Right-Side Edge -->
+                    <div class="device-3d-phone">
+                        <div class="phone-frame-body">
+                            <div class="phone-side-btn-power"></div>
+                            <div class="phone-side-btn-vol"></div>
+                            <div class="phone-dynamic-island">
+                                <span class="phone-island-sensor"></span>
+                            </div>
+                            <div class="phone-viewport-screen">
+                                <img src="assets/landing/screenshots/04-alarms-mobile.png" alt="Faiora Mobile Smart Alarms View" class="device-screen-img">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4-Item Capability Strip Under Hero -->
+        <section id="capability-strip" class="capability-strip-section">
+            <div class="container-shell">
+                <div class="capability-strip-grid frosted-glass">
+                    <div class="capability-pill-item">
+                        <div class="capability-icon-box">
+                            <span class="material-symbols-outlined">cloud_sync</span>
+                        </div>
+                        <div>
+                            <div class="capability-text-title">3-Way Offline-First Firestore Sync</div>
+                            <div class="capability-text-sub">Zero data loss conflict resolution</div>
+                        </div>
+                    </div>
+
+                    <div class="capability-pill-item">
+                        <div class="capability-icon-box">
+                            <span class="material-symbols-outlined">local_fire_department</span>
+                        </div>
+                        <div>
+                            <div class="capability-text-title">Fire Spark Task Animations</div>
+                            <div class="capability-text-sub">Ember bursts &amp; fire-wipe transitions</div>
+                        </div>
+                    </div>
+
+                    <div class="capability-pill-item">
+                        <div class="capability-icon-box">
+                            <span class="material-symbols-outlined">mic</span>
+                        </div>
+                        <div>
+                            <div class="capability-text-title">Speech-to-Text Quick Capture</div>
+                            <div class="capability-text-sub">Animated voice wave instant dictation</div>
+                        </div>
+                    </div>
+
+                    <div class="capability-pill-item">
+                        <div class="capability-icon-box">
+                            <span class="material-symbols-outlined">alarm_on</span>
+                        </div>
+                        <div>
+                            <div class="capability-text-title">Native Android Lock-Screen Alarms</div>
+                            <div class="capability-text-sub">Full-screen swipe ring &amp; snooze bridge</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Feature Bento & Photorealistic Lifestyle Visuals Section -->
+        <section id="features" class="features-bento-section">
+            <div class="container-shell">
+                <div class="section-header-block">
+                    <div class="section-kicker-pill">
+                        <span class="material-symbols-outlined" style="font-size:15px;">auto_awesome</span>
+                        <span>Engineered For High Output</span>
+                    </div>
+                    <h2 class="section-main-title">Built for Deep Focus, <em>Forged in Fire</em></h2>
+                    <p class="section-subtitle">
+                        Every interaction in Faiora is tuned for speed, sensory feedback, and cross-platform resilience—combining tactile frosted glass panels with real-time cloud synchronization.
+                    </p>
+                </div>
+
+                <!-- 2-Card Photorealistic Lifestyle/Workspace Visual Banner -->
+                <div id="lifestyle-banner-grid" class="lifestyle-visual-banner">
+                    <article class="lifestyle-visual-card">
+                        <img src="assets/landing/showcase-desk-setup.jpg" alt="Faiora running on a dark-mode executive desk setup" loading="lazy">
+                        <div class="lifestyle-card-overlay">
+                            <span class="lifestyle-badge">Desktop &amp; Web PWA Workspace</span>
+                            <h3 class="lifestyle-card-title">Command Your Executive Desk</h3>
+                            <p class="lifestyle-card-desc">Full keyboard shortcuts, multi-column glass dashboards, inline SVG data charts, and instant IndexedDB offline persistence.</p>
+                        </div>
+                    </article>
+
+                    <article class="lifestyle-visual-card">
+                        <img src="assets/landing/showcase-mobile-lifestyle.jpg" alt="Faiora running on a dark titanium smartphone" loading="lazy">
+                        <div class="lifestyle-card-overlay">
+                            <span class="lifestyle-badge">Native Android APK Companion</span>
+                            <h3 class="lifestyle-card-title">Precision Planning On The Move</h3>
+                            <p class="lifestyle-card-desc">Hardware-accelerated fire transitions, lock-screen alarm overlays, and interactive notification actions (+1 Hour &amp; Complete).</p>
+                        </div>
+                    </article>
+                </div>
+
+                <!-- 6-Card Feature Bento Grid -->
+                <div id="feature-bento-grid" class="bento-six-grid">
+                    <!-- Card 1: Notes -->
+                    <article class="bento-feature-card frosted-glass">
+                        <div>
+                            <div class="bento-card-head">
+                                <div class="bento-icon-circle">
+                                    <span class="material-symbols-outlined">description</span>
+                                </div>
+                                <span class="bento-tag-chip">Rich Notebooks</span>
+                            </div>
+                            <h3 class="bento-card-title" style="margin-top:18px;">Categorized Rich Notes &amp; Charts</h3>
+                            <p class="bento-card-copy">
+                                Organize notebooks by custom sections, apply frosted glass color themes, embed interactive line/bar/donut SVG charts, protect private notes with PIN locks, and publish read-only links via share_note.html.
+                            </p>
+                        </div>
+                        <div class="bento-card-footer">
+                            <span>Version History &amp; PIN Lock</span>
+                            <span class="material-symbols-outlined" style="font-size:18px;color:var(--fiery-orange);">verified</span>
+                        </div>
+                    </article>
+
+                    <!-- Card 2: Quick Tasks -->
+                    <article class="bento-feature-card frosted-glass">
+                        <div>
+                            <div class="bento-card-head">
+                                <div class="bento-icon-circle">
+                                    <span class="material-symbols-outlined">check_circle</span>
+                                </div>
+                                <span class="bento-tag-chip">Quick Capture</span>
+                            </div>
+                            <h3 class="bento-card-title" style="margin-top:18px;">Speech-to-Text &amp; Batch Deadlines</h3>
+                            <p class="bento-card-copy">
+                                Dictate tasks hands-free with animated soundbar wave feedback. Long-press to multi-select tasks and shift deadlines in bulk (+1 Day, Tomorrow, Next Week) or switch into classic lined Notepad View.
+                            </p>
+                        </div>
+                        <div class="bento-card-footer">
+                            <span>Voice Dictation &amp; Bulk Shift</span>
+                            <span class="material-symbols-outlined" style="font-size:18px;color:var(--fiery-orange);">graphic_eq</span>
+                        </div>
+                    </article>
+
+                    <!-- Card 3: Fire Completion Physics -->
+                    <article class="bento-feature-card frosted-glass-ember">
+                        <div>
+                            <div class="bento-card-head">
+                                <div class="bento-icon-circle">
+                                    <span class="material-symbols-outlined fire-logo-animated">local_fire_department</span>
+                                </div>
+                                <span class="bento-tag-chip">Signature Physics</span>
+                            </div>
+                            <h3 class="bento-card-title" style="margin-top:18px;">Fire Spark &amp; Spritesheet Physics</h3>
+                            <p class="bento-card-copy">
+                                Completing tasks ignites an authentic particle burst with custom sound effects, while module transitions sweep across your screen using Faiora’s 5-step high-fps fire-wipe spritesheet.
+                            </p>
+                        </div>
+                        <div class="bento-card-footer">
+                            <span>Interactive Spritesheet Demo</span>
+                            <button type="button" id="btn-trigger-fire-wipe" class="btn-fire-wipe-demo">
+                                <span class="material-symbols-outlined" style="font-size:15px;">flare</span>
+                                <span>Ignite Fire Wipe</span>
+                            </button>
+                        </div>
+                    </article>
+
+                    <!-- Card 4: Native Alarms -->
+                    <article class="bento-feature-card frosted-glass">
+                        <div>
+                            <div class="bento-card-head">
+                                <div class="bento-icon-circle">
+                                    <span class="material-symbols-outlined">alarm</span>
+                                </div>
+                                <span class="bento-tag-chip">Smart Alarms</span>
+                            </div>
+                            <h3 class="bento-card-title" style="margin-top:18px;">Wheel Picker &amp; Lock-Screen Ringing</h3>
+                            <p class="bento-card-copy">
+                                Dial in exact times with a 3D tactile wheel picker, custom M–S day repeat circles, and snooze intervals. On Android APK, alarms wake your lock screen with a native swipe-to-dismiss ring activity.
+                            </p>
+                        </div>
+                        <div class="bento-card-footer">
+                            <span>Native Capacitor Alarm Bridge</span>
+                            <span class="material-symbols-outlined" style="font-size:18px;color:var(--fiery-orange);">notifications_active</span>
+                        </div>
+                    </article>
+
+                    <!-- Card 5: Calendar Planning -->
+                    <article class="bento-feature-card frosted-glass">
+                        <div>
+                            <div class="bento-card-head">
+                                <div class="bento-icon-circle">
+                                    <span class="material-symbols-outlined">calendar_month</span>
+                                </div>
+                                <span class="bento-tag-chip">Deadline Grid</span>
+                            </div>
+                            <h3 class="bento-card-title" style="margin-top:18px;">Interactive Deadline Calendar</h3>
+                            <p class="bento-card-copy">
+                                Inspect due-today, near-deadline, and completed tasks across a responsive monthly calendar. Tap any date cell to inspect scheduled items or launch the quick-task modal prefilled for that day.
+                            </p>
+                        </div>
+                        <div class="bento-card-footer">
+                            <span>Today &amp; Near-Deadline Glows</span>
+                            <span class="material-symbols-outlined" style="font-size:18px;color:var(--fiery-orange);">event_available</span>
+                        </div>
+                    </article>
+
+                    <!-- Card 6: Automated Daily Cloud Backups -->
+                    <article class="bento-feature-card frosted-glass">
+                        <div>
+                            <div class="bento-card-head">
+                                <div class="bento-icon-circle">
+                                    <span class="material-symbols-outlined">settings_backup_restore</span>
+                                </div>
+                                <span class="bento-tag-chip">Cloud Vault</span>
+                            </div>
+                            <h3 class="bento-card-title" style="margin-top:18px;">Automated Daily Cloud Backups</h3>
+                            <p class="bento-card-copy">
+                                Every workspace change is protected by 3-way field-level Firestore merging, tombstone deletion guards, automated daily cloud snapshots, and 1-click JSON export/restore via backup.html.
+                            </p>
+                        </div>
+                        <div class="bento-card-footer">
+                            <span>Tombstone-Safe 3-Way Merge</span>
+                            <span class="material-symbols-outlined" style="font-size:18px;color:var(--fiery-orange);">cloud_done</span>
+                        </div>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <!-- Interactive 3D Hardware Studio Section -->
+        <section id="interactive-studio" class="hardware-studio-section">
+            <div class="container-shell">
+                <div class="section-header-block">
+                    <div class="section-kicker-pill">
+                        <span class="material-symbols-outlined" style="font-size:15px;">devices</span>
+                        <span>Live Multi-Viewport Capture Studio</span>
+                    </div>
+                    <h2 class="section-main-title">Interactive 3D <em>Hardware Studio</em></h2>
+                    <p class="section-subtitle">
+                        Explore Faiora’s 5 core modules captured live across Desktop (1440×900), Tablet (1024×768), and Mobile (390×844) viewports. Select any module or isolate individual hardware frames below.
+                    </p>
+                </div>
+
+                <div class="studio-shell">
+                    <div class="studio-layout">
+                        <!-- Left Sidebar: Vertical Module Selector Buttons (01 to 05) + Live Description Card -->
+                        <div class="studio-sidebar">
+                            <div class="studio-module-list" role="tablist" aria-label="Faiora Core Modules">
+                                <button type="button" class="studio-module-btn active" data-module="01-dashboard" role="tab" aria-selected="true">
+                                    <span class="module-num-badge">01</span>
+                                    <span class="module-btn-text-wrap">
+                                        <span class="module-btn-title">Home Dashboard</span>
+                                        <span class="module-btn-sub">Daily overview, progress rings &amp; active goals</span>
+                                    </span>
+                                </button>
+
+                                <button type="button" class="studio-module-btn" data-module="02-notes" role="tab" aria-selected="false">
+                                    <span class="module-num-badge">02</span>
+                                    <span class="module-btn-text-wrap">
+                                        <span class="module-btn-title">Rich Notes &amp; Categorized Notebooks</span>
+                                        <span class="module-btn-sub">Custom labels, SVG charts &amp; cloud note sharing</span>
+                                    </span>
+                                </button>
+
+                                <button type="button" class="studio-module-btn" data-module="03-tasks" role="tab" aria-selected="false">
+                                    <span class="module-num-badge">03</span>
+                                    <span class="module-btn-text-wrap">
+                                        <span class="module-btn-title">Quick Tasks &amp; Notepad View</span>
+                                        <span class="module-btn-sub">Speech-to-text mic, batch deadlines &amp; fire sparks</span>
+                                    </span>
+                                </button>
+
+                                <button type="button" class="studio-module-btn" data-module="04-alarms" role="tab" aria-selected="false">
+                                    <span class="module-num-badge">04</span>
+                                    <span class="module-btn-text-wrap">
+                                        <span class="module-btn-title">Smart Alarms &amp; Wheel Picker</span>
+                                        <span class="module-btn-sub">Custom day circles &amp; lock-screen swipe overlay</span>
+                                    </span>
+                                </button>
+
+                                <button type="button" class="studio-module-btn" data-module="05-calendar" role="tab" aria-selected="false">
+                                    <span class="module-num-badge">05</span>
+                                    <span class="module-btn-text-wrap">
+                                        <span class="module-btn-title">Interactive Calendar &amp; 3-Way Sync</span>
+                                        <span class="module-btn-sub">Deadline calendar, offline merge &amp; daily backups</span>
+                                    </span>
+                                </button>
+                            </div>
+
+                            <!-- Live Module Description Card with 3 Feature Bullets -->
+                            <div id="studio-live-desc-card" class="studio-live-desc-card">
+                                <div class="studio-desc-header">
+                                    <span id="studio-desc-kicker" class="studio-desc-kicker">MODULE 01</span>
+                                    <span id="studio-desc-route" class="studio-desc-route-chip">#/</span>
+                                </div>
+                                <h3 id="studio-desc-title" class="studio-desc-title">Home Dashboard &amp; Daily Focus</h3>
+                                <p id="studio-desc-copy" class="studio-desc-copy">
+                                    Command your entire day from a single obsidian-and-ember workspace with live completion rings, pinned priority notebooks, and active streak tracking.
+                                </p>
+                                <ul id="studio-desc-bullets" class="studio-desc-bullets">
+                                    <li>Real-time daily task completion ring &amp; active focus streak counter</li>
+                                    <li>Pinned priority notebooks with inline SVG progress &amp; milestone bars</li>
+                                    <li>Instant quick-capture modals and integrated Pomodoro focus timer</li>
+                                </ul>
+                            </div>
+                        </div>
+
+                        <!-- Right Stage: Top-Right Viewport Filter Pills + 3D Dark-Gray Hardware Trio -->
+                        <div class="studio-stage-column">
+                            <div class="studio-topbar">
+                                <div class="studio-status-indicator">
+                                    <span class="status-dot-pulse"></span>
+                                    <span>Live Top-of-Viewport Captures — Desktop, Tablet &amp; Mobile</span>
+                                </div>
+
+                                <div class="studio-viewport-pills" role="group" aria-label="Viewport Filter">
+                                    <button type="button" class="viewport-filter-pill active" data-viewport-filter="all">All 3 Devices</button>
+                                    <button type="button" class="viewport-filter-pill" data-viewport-filter="laptop">Laptop Only</button>
+                                    <button type="button" class="viewport-filter-pill" data-viewport-filter="tablet">Tablet Only</button>
+                                    <button type="button" class="viewport-filter-pill" data-viewport-filter="phone">Phone Only</button>
+                                </div>
+                            </div>
+
+                            <div id="studio-3d-canvas" class="studio-3d-canvas" data-viewport-mode="all">
+                                <div class="hardware-trio-stage">
+                                    <div class="hardware-ambient-glow"></div>
+
+                                    <!-- 3D Laptop Frame -->
+                                    <div class="device-3d-laptop">
+                                        <div class="laptop-lid-bezel">
+                                            <div class="laptop-camera-notch">
+                                                <span class="laptop-camera-lens"></span>
+                                            </div>
+                                            <div class="laptop-viewport-screen">
+                                                <img id="studio-screen-desktop" src="assets/landing/screenshots/01-dashboard-desktop.png" alt="Selected Module Desktop View" class="device-screen-img">
+                                            </div>
+                                        </div>
+                                        <div class="laptop-aluminum-base">
+                                            <div class="laptop-base-lip"></div>
+                                        </div>
+                                    </div>
+
+                                    <!-- 3D Tablet Frame (Left-Side 3D Extruded Edge) -->
+                                    <div class="device-3d-tablet">
+                                        <div class="tablet-frame-body">
+                                            <div class="tablet-viewport-screen">
+                                                <img id="studio-screen-tablet" src="assets/landing/screenshots/01-dashboard-tablet.png" alt="Selected Module Tablet View" class="device-screen-img">
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- 3D Smartphone Frame (Right-Side 3D Extruded Edge & Buttons) -->
+                                    <div class="device-3d-phone">
+                                        <div class="phone-frame-body">
+                                            <div class="phone-side-btn-power"></div>
+                                            <div class="phone-side-btn-vol"></div>
+                                            <div class="phone-dynamic-island">
+                                                <span class="phone-island-sensor"></span>
+                                            </div>
+                                            <div class="phone-viewport-screen">
+                                                <img id="studio-screen-mobile" src="assets/landing/screenshots/01-dashboard-mobile.png" alt="Selected Module Mobile View" class="device-screen-img">
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Free Cross-Platform Access Cards ("Get Faiora Everywhere" — 100% Free, No Pricing Tiers) -->
+        <section id="platforms" class="platforms-free-section">
+            <div class="container-shell">
+                <div class="section-header-block">
+                    <div class="section-kicker-pill">
+                        <span class="material-symbols-outlined" style="font-size:15px;">verified</span>
+                        <span>100% Free Forever — Zero Subscriptions</span>
+                    </div>
+                    <h2 class="section-main-title">Get Faiora <em>Everywhere</em></h2>
+                    <p class="section-subtitle">
+                        No paywalls, no feature gates, and no credit cards. Launch Faiora instantly in your desktop browser or install the native Android APK with full background alarm privileges.
+                    </p>
+                </div>
+
+                <div class="platforms-three-grid">
+                    <!-- Card 1: Instant Web App & Desktop PWA -->
+                    <article class="platform-access-card frosted-glass">
+                        <div>
+                            <div class="platform-card-badge-row">
+                                <div class="bento-icon-circle">
+                                    <span class="material-symbols-outlined">language</span>
+                                </div>
+                                <span class="platform-free-pill">100% Free Web PWA</span>
+                            </div>
+                            <h3 class="platform-card-title">Instant Web App &amp; Desktop PWA</h3>
+                            <p class="platform-card-sub">
+                                Zero installation required. Open directly in Chrome, Edge, Safari, or Brave and install as a standalone desktop or mobile Progressive Web App.
+                            </p>
+                            <ul class="platform-feature-list">
+                                <li>
+                                    <span class="material-symbols-outlined">check_circle</span>
+                                    <span>One-click Google Sign-In &amp; Google One Tap session restore</span>
+                                </li>
+                                <li>
+                                    <span class="material-symbols-outlined">check_circle</span>
+                                    <span>Full desktop keyboard shortcuts &amp; multi-column glass layout</span>
+                                </li>
+                                <li>
+                                    <span class="material-symbols-outlined">check_circle</span>
+                                    <span>Offline IndexedDB &amp; Service Worker caching for instant cold boot</span>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <div class="platform-card-actions">
+                            <a href="https://johnpaulinso.github.io/Faiora/#/" class="btn-secondary-glass platform-action-btn">
+                                <span class="material-symbols-outlined">open_in_new</span>
+                                <span>Launch Web App</span>
+                            </a>
+                        </div>
+                    </article>
+
+                    <!-- Card 2 (Highlighted Center Obsidian/Ember Card): Native Android APK -->
+                    <article class="platform-access-card frosted-glass-ember featured-android-card">
+                        <div>
+                            <div class="platform-card-badge-row">
+                                <div class="bento-icon-circle">
+                                    <span class="material-symbols-outlined fire-logo-animated">android</span>
+                                </div>
+                                <span class="platform-free-pill" style="background:var(--fiery-orange);color:#0a0a0a;">Recommended Mobile Build</span>
+                            </div>
+                            <h3 class="platform-card-title">Native Android APK</h3>
+                            <p class="platform-card-sub">
+                                Built on Capacitor with custom native Java receivers for hardware-level alarm scheduling, lock-screen wake overlays, and rich interactive notifications.
+                            </p>
+                            <ul class="platform-feature-list">
+                                <li>
+                                    <span class="material-symbols-outlined">check_circle</span>
+                                    <span>Direct <strong>faiora.apk</strong> download with exact background alarm scheduling</span>
+                                </li>
+                                <li>
+                                    <span class="material-symbols-outlined">check_circle</span>
+                                    <span>Full-screen lock-screen swipe-to-dismiss alarm ring activity</span>
+                                </li>
+                                <li>
+                                    <span class="material-symbols-outlined">check_circle</span>
+                                    <span>Interactive pull-down notification buttons for <strong>Complete</strong> &amp; <strong>+1 Hour</strong></span>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <div class="platform-card-actions">
+                            <a href="faiora.apk" download class="btn-primary-fire platform-action-btn">
+                                <span class="material-symbols-outlined">download</span>
+                                <span>Download Android APK (faiora.apk)</span>
+                            </a>
+                        </div>
+                    </article>
+
+                    <!-- Card 3: Cloud Backup & Note Sharing -->
+                    <article class="platform-access-card frosted-glass">
+                        <div>
+                            <div class="platform-card-badge-row">
+                                <div class="bento-icon-circle">
+                                    <span class="material-symbols-outlined">cloud_sync</span>
+                                </div>
+                                <span class="platform-free-pill">Cloud Ecosystem</span>
+                            </div>
+                            <h3 class="platform-card-title">Cloud Backup &amp; Note Sharing</h3>
+                            <p class="platform-card-sub">
+                                Enterprise-grade data resilience and effortless public publishing built directly into your Faiora account at zero cost.
+                            </p>
+                            <ul class="platform-feature-list">
+                                <li>
+                                    <span class="material-symbols-outlined">check_circle</span>
+                                    <span>3-way merge conflict resolution across unlimited Web &amp; Android devices</span>
+                                </li>
+                                <li>
+                                    <span class="material-symbols-outlined">check_circle</span>
+                                    <span>Automated daily Firestore backups &amp; JSON restore via <strong>backup.html</strong></span>
+                                </li>
+                                <li>
+                                    <span class="material-symbols-outlined">check_circle</span>
+                                    <span>Instant read-only public note links powered by <strong>share_note.html</strong></span>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <div class="platform-card-actions">
+                            <a href="backup.html" class="btn-secondary-glass platform-action-btn">
+                                <span class="material-symbols-outlined">backup</span>
+                                <span>Open Cloud Backup Manager</span>
+                            </a>
+                            <div class="platform-sub-links">
+                                <a href="share_note.html">Preview Shared Note Viewer →</a>
+                            </div>
+                        </div>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <!-- Split Section: 4-Step Workflow Timeline (Left) & Interactive Accordion FAQ (Right) -->
+        <section id="how-sync-works" class="workflow-faq-split-section">
+            <div class="container-shell workflow-faq-grid">
+                <!-- Left Column: 4-Step Workflow Timeline -->
+                <div id="workflow-timeline-column">
+                    <div class="section-kicker-pill">
+                        <span class="material-symbols-outlined" style="font-size:15px;">sync_lock</span>
+                        <span>How Sync &amp; Workflow Works</span>
+                    </div>
+                    <h2 class="section-main-title">From Spark to <em>Cloud Consensus</em></h2>
+                    <p class="section-subtitle">
+                        Faiora’s offline-first architecture guarantees instant 0ms local responsiveness while continuously reconciling your workspace across every device.
+                    </p>
+
+                    <div class="workflow-timeline-list">
+                        <div class="workflow-step-card frosted-glass">
+                            <div class="workflow-step-num">01</div>
+                            <div>
+                                <h3 class="workflow-step-title">Instant Offline-First Capture</h3>
+                                <p class="workflow-step-desc">
+                                    Write rich notes, dictate quick tasks by voice, or set alarms—every change commits immediately to local storage and IndexedDB with zero network latency.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="workflow-step-card frosted-glass">
+                            <div class="workflow-step-num">02</div>
+                            <div>
+                                <h3 class="workflow-step-title">3-Way Firestore Merge &amp; Tombstone Guards</h3>
+                                <p class="workflow-step-desc">
+                                    When online, Faiora compares base, local, and remote revisions field-by-field—merging concurrent edits and honoring deletion tombstones so deleted items never resurrect.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="workflow-step-card frosted-glass">
+                            <div class="workflow-step-num">03</div>
+                            <div>
+                                <h3 class="workflow-step-title">Native Android Alarm &amp; Notification Bridge</h3>
+                                <p class="workflow-step-desc">
+                                    Synced tasks and alarms automatically register with Android’s native AlarmManager to trigger lock-screen swipe overlays and pull-down Complete / +1 Hour actions.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="workflow-step-card frosted-glass">
+                            <div class="workflow-step-num">04</div>
+                            <div>
+                                <h3 class="workflow-step-title">Automated Daily Snapshots &amp; Public Sharing</h3>
+                                <p class="workflow-step-desc">
+                                    Daily cloud snapshots are archived automatically for 1-click recovery via backup.html, while selected notes can be shared publicly via share_note.html.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Interactive Accordion FAQ -->
+                <div id="faq">
+                    <div class="section-kicker-pill">
+                        <span class="material-symbols-outlined" style="font-size:15px;">help</span>
+                        <span>Frequently Asked Questions</span>
+                    </div>
+                    <h2 class="section-main-title">Everything You <em>Need to Know</em></h2>
+                    <p class="section-subtitle">
+                        Clear answers on Faiora’s cross-platform sync, native Android APK permissions, offline durability, and privacy.
+                    </p>
+
+                    <div class="faq-accordion-stack">
+                        <div class="faq-accordion-item frosted-glass is-open">
+                            <button type="button" class="faq-question-trigger">
+                                <span>Is Faiora really 100% free on both Web and Android?</span>
+                                <span class="faq-chevron-icon"><span class="material-symbols-outlined">expand_more</span></span>
+                            </button>
+                            <div class="faq-answer-panel">
+                                <div class="faq-answer-inner">
+                                    Yes. Faiora is completely free with no subscription tiers, no paywalled modules, and no ads. Every feature—including unlimited rich notes, SVG charts, 3-way cloud sync, automated daily backups, and the native Android APK—is unlocked out of the box.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="faq-accordion-item frosted-glass">
+                            <button type="button" class="faq-question-trigger">
+                                <span>What is the difference between the Web PWA and the Android APK?</span>
+                                <span class="faq-chevron-icon"><span class="material-symbols-outlined">expand_more</span></span>
+                            </button>
+                            <div class="faq-answer-panel">
+                                <div class="faq-answer-inner">
+                                    Both share the exact same Firestore cloud database and UI, but the native Android APK (faiora.apk) includes Capacitor native bridges for full-screen lock-screen alarm ringing, custom ringtone playback when the screen is off, and interactive notification action buttons (Complete &amp; +1 Hour).
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="faq-accordion-item frosted-glass">
+                            <button type="button" class="faq-question-trigger">
+                                <span>How does Faiora handle offline edits on multiple devices?</span>
+                                <span class="faq-chevron-icon"><span class="material-symbols-outlined">expand_more</span></span>
+                            </button>
+                            <div class="faq-answer-panel">
+                                <div class="faq-answer-inner">
+                                    Faiora uses an offline-first 3-way merge engine. Edits made offline on your phone and laptop are timestamped per item and reconciled automatically as soon as connectivity returns, preserving both sets of changes without overwriting your work.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="faq-accordion-item frosted-glass">
+                            <button type="button" class="faq-question-trigger">
+                                <span>How do I share a note publicly or restore a backup?</span>
+                                <span class="faq-chevron-icon"><span class="material-symbols-outlined">expand_more</span></span>
+                            </button>
+                            <div class="faq-answer-panel">
+                                <div class="faq-answer-inner">
+                                    Inside any note, click the Share button to generate a public read-only link powered by share_note.html. To inspect or restore automated daily snapshots or export a portable JSON archive, open Settings or visit backup.html directly.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="faq-accordion-item frosted-glass">
+                            <button type="button" class="faq-question-trigger">
+                                <span>Can I lock sensitive notebooks with a PIN?</span>
+                                <span class="faq-chevron-icon"><span class="material-symbols-outlined">expand_more</span></span>
+                            </button>
+                            <div class="faq-answer-panel">
+                                <div class="faq-answer-inner">
+                                    Absolutely. Any note in Faiora can be protected with a custom PIN code and optional PIN hint, masking its preview content on the dashboard and notes grid until unlocked.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- High-Contrast Fiery Orange-to-Burnt-Amber CTA Banner -->
+        <section id="bottom-cta" class="bottom-fiery-cta-section">
+            <div class="container-shell">
+                <div class="fiery-cta-banner">
+                    <div class="fiery-cta-copy">
+                        <h2 class="fiery-cta-title">Ready to Ignite Your Daily Workflow?</h2>
+                        <p class="fiery-cta-sub">
+                            Launch Faiora instantly in your browser or install the native Android APK to experience fiery notetaking, smart lock-screen alarms, and 3-way cloud sync.
+                        </p>
+                    </div>
+
+                    <div class="fiery-cta-buttons">
+                        <a href="https://johnpaulinso.github.io/Faiora/#/" class="btn-cta-obsidian">
+                            <span class="material-symbols-outlined">rocket_launch</span>
+                            <span>Launch Web App</span>
+                        </a>
+                        <a href="faiora.apk" download class="btn-cta-cream">
+                            <span class="material-symbols-outlined">android</span>
+                            <span>Download Android APK</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Clean Footer Linking to privacy.html and terms.html -->
+        <footer id="faiora-footer" class="faiora-clean-footer">
+            <div class="container-shell footer-flex-row">
+                <div class="footer-brand-info">
+                    <img src="logo.png" alt="Faiora Logo" style="width:28px;height:28px;border-radius:7px;">
+                    <span>&copy; 2026 Faiora Digital Planner. Ignite Your Productivity.</span>
+                </div>
+
+                <div class="footer-links-list">
+                    <a href="https://johnpaulinso.github.io/Faiora/#/">Web App</a>
+                    <a href="faiora.apk" download>Android APK</a>
+                    <a href="backup.html">Cloud Backups</a>
+                    <a href="share_note.html">Shared Notes</a>
+                    <a href="privacy.html">Privacy Policy</a>
+                    <a href="terms.html">Terms of Service</a>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script src="js/landing.js"></script>
+</body>
+</html>
+

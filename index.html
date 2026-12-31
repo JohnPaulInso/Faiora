@@ -101,11 +101,7 @@
     <link rel="preload" href="assets/nav_icons/calendar_filled.png" as="image">
     <link rel="preload" href="assets/nav_icons/calendar_outline.png" as="image">
     
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" media="print" onload="this.media='all'">
-    </style>    </style>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600&display=swap" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@500;600;700&display=swap" media="print" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@500;600;700&display=swap"></noscript>
+    <!-- (2026-07-13) Use offline local fonts only for faster boot. Prev: remote CDN links -->
 
     <script id="tailwind-config">
         // (2026-07-13) Wrap hover in hoverOnlyWhenSupported. Prev: sticky hover
@@ -786,9 +782,44 @@
             return groups;
         };
 
-        // (2026-07-13) Stable date/time sort in groupQuickTasksDaily. Prev: jumping sort
-        // (2026-09-22) Add pinned section for recurring daily tasks. Prev: none
-        const groupQuickTasksDaily = (quickTasks = [], includeCompleted = false) => {
+        // (2026-07-13) Custom notepad sections below PINNED helpers. Prev: none
+        const loadCustomNotepadSections = () => {
+            try {
+                const raw = localStorage.getItem('faiora_qt_custom_sections');
+                const parsed = raw ? JSON.parse(raw) : [];
+                return Array.isArray(parsed)
+                    ? parsed.filter(s => s && s.id && typeof s.name === 'string')
+                    : [];
+            } catch {
+                return [];
+            }
+        };
+
+        const saveCustomNotepadSections = (sections = []) => {
+            const clean = (Array.isArray(sections) ? sections : [])
+                .filter(s => s && s.id)
+                .map(s => ({ id: String(s.id), name: String(s.name || 'NEW SECTION').trim() || 'NEW SECTION' }));
+            try {
+                localStorage.setItem('faiora_qt_custom_sections', JSON.stringify(clean));
+                window.dispatchEvent(new CustomEvent('faiora_qt_custom_sections_updated', { detail: clean }));
+            } catch {}
+            try {
+                const uid = auth.currentUser?.uid || localStorage.getItem('faiora_last_uid');
+                const coll = localStorage.getItem('faiora_quick_tasks_collection') || localStorage.getItem('faiora_active_collection') || window._faiora_active_collection || 'tasks';
+                if (uid && db && navigator.onLine) {
+                    db.collection(coll).doc(uid).set({ quickTaskCustomSections: clean }, { merge: true }).catch(() => {});
+                }
+            } catch {}
+            return clean;
+        };
+
+        // (2026-07-13) Stable sort & custom sections below PINNED. Prev: fixed groups
+        const groupQuickTasksDaily = (quickTasks = [], includeCompleted = false, customSections = null) => {
+            const activeCustomSections = Array.isArray(customSections) ? customSections : loadCustomNotepadSections();
+            const customSectionIds = new Set(activeCustomSections.map(s => s.id));
+            const customSectionMap = new Map();
+            activeCustomSections.forEach(s => customSectionMap.set(s.id, []));
+
             const tasks = [...(Array.isArray(quickTasks) ? quickTasks : [])];
             tasks.sort((a, b) => {
                 const hasA = !!a.dueDate;
@@ -807,15 +838,18 @@
                 return dateB - dateA;
             });
             
-            // (2026-09-22) Separate pinned tasks first. Prev: none
+            // (2026-07-13) Route pinned & custom-section tasks before date buckets. Prev: pinned only
             const pinnedTasks = [];
             const unpinnedTasks = [];
             
             tasks.forEach(task => {
                 if (task.pinned) {
-                    // Include pinned tasks unless they're completed and we're not showing completed
                     if (!task.completed || includeCompleted) {
                         pinnedTasks.push(task);
+                    }
+                } else if (task.notepadSectionId && customSectionIds.has(task.notepadSectionId)) {
+                    if (!task.completed || includeCompleted) {
+                        customSectionMap.get(task.notepadSectionId).push(task);
                     }
                 } else {
                     unpinnedTasks.push(task);
@@ -940,6 +974,24 @@
                     isPinned: true
                 });
             }
+
+            // (2026-07-13) Insert custom sections directly below PINNED. Prev: none
+            activeCustomSections.forEach((sec, secIdx) => {
+                const secItems = customSectionMap.get(sec.id) || [];
+                const upperName = String(sec.name || 'NEW SECTION').toUpperCase();
+                sections.push({
+                    key: `custom_${sec.id}`,
+                    customSectionId: sec.id,
+                    customSectionIndex: secIdx,
+                    customSectionCount: activeCustomSections.length,
+                    label: upperName,
+                    shortLabel: upperName,
+                    rawName: sec.name,
+                    items: secItems,
+                    totalCount: secItems.length,
+                    isCustomSection: true
+                });
+            });
 
             // Today
             if (todayTasks.length > 0) {
@@ -1323,13 +1375,11 @@
             // ------------------------------------------------------------------
             if ('serviceWorker' in navigator) {
                 window.addEventListener('load', () => {
-                    // FIX 2026-04-22: Deep 2000ms delay to satisfy Chrome Extensions (AdBlock, etc.)
-                    // This prevents the "Unchecked runtime.lastError: message port closed" console spam.
-                    // (2026-07-13) Purge stale offline cache and force SW update. Prev: delayed
-                    // FIX 2026-10-04: Updated to v3 cache with nav icons
+                    // (2026-07-13) Preserve active v4 SW cache & boot SW faster. Prev: wiped v2
                     if (window.caches) {
                         caches.delete('faiora-offline-v1').catch(() => {});
                         caches.delete('faiora-offline-v2').catch(() => {});
+                        caches.delete('faiora-offline-v3').catch(() => {});
                     }
                     setTimeout(() => {
                         navigator.serviceWorker.register('sw.js').then(reg => {
@@ -1337,7 +1387,6 @@
                             swReady = true;
                             console.log('🔥 Faiora SW registered');
                             try { reg.update(); } catch(e) {}
-                            setTimeout(() => { try { reg.update(); } catch(e) {} }, 5000);
 
                             if (navigator.storage && navigator.storage.persist) {
                                 navigator.storage.persist().then(granted => {
@@ -1350,7 +1399,7 @@
                                 console.warn('SW registration failed:', err);
                             }
                         });
-                    }, 2000);
+                    }, 600);
                 });
             }
 
@@ -1715,10 +1764,10 @@
                     return false;
                 }
             };
-            // (2026-07-13) Cancel only future schedules to keep tray alerts. Prev: wiped tray
+            // (2026-07-13) Cancel all pending native schedules matching taskId. Prev: guessed IDs
             const cancelPendingTaskSchedules = async (taskId = '') => {
                 if (!taskId) return;
-                await cancelNativeNotifications([
+                const ids = new Set([
                     getTaskScheduleId(taskId, '24h'),
                     getTaskScheduleId(taskId, '1h'),
                     getTaskScheduleId(taskId, 'due'),
@@ -1726,6 +1775,19 @@
                     hashNotificationId(`faiora-1h-${taskId}`),
                     hashNotificationId(`faiora-due-${taskId}`)
                 ]);
+                const plugin = nativeLocalNotifications();
+                if (plugin && typeof plugin.getPending === 'function') {
+                    try {
+                        const pending = await plugin.getPending();
+                        (pending?.notifications || []).forEach(n => {
+                            const extra = n?.extra || n?.data || {};
+                            if (String(extra.taskId || '') === String(taskId)) {
+                                ids.add(n.id);
+                            }
+                        });
+                    } catch (e) {}
+                }
+                await cancelNativeNotifications(Array.from(ids));
             };
             // (2026-07-13) Cancel schedule & tray notification IDs. Prev: stage IDs
             const cancelNativeTaskNotifications = async (taskId = '') => {
@@ -2162,16 +2224,40 @@
             //   2. 2 hours before
             //   3. 1 day before (at 9 AM)
             
-            const checkMissedNotifications = () => {
+            // (2026-07-13) Track completed IDs & block done task notifs. Prev: leaked done alerts
+            const isTaskDoneStatus = (t) => !t || !!t.completed || (t.progress !== undefined && Number(t.progress) >= 100) || !!t.deletedAt;
+            const completedIdsSet = new Set();
+            let rescheduleDebounceTimer = null;
+            let rescheduleChain = Promise.resolve();
+
+            const postSwMessage = (msg) => {
+                try {
+                    const ctrl = navigator.serviceWorker?.controller || swRegistration?.active;
+                    if (ctrl && typeof ctrl.postMessage === 'function') ctrl.postMessage(msg);
+                } catch (e) {}
+            };
+
+            const checkMissedNotifications = (currentTasks = null) => {
                 const scheduled = JSON.parse(localStorage.getItem('faiora_scheduled_notifs') || '{}');
                 const now = Date.now();
                 let hasMissed = false;
+                const activeById = new Map();
+                if (Array.isArray(currentTasks)) {
+                    currentTasks.forEach(t => { if (t && t.id) activeById.set(String(t.id), t); });
+                }
 
                 Object.keys(scheduled).forEach(tag => {
                     const item = scheduled[tag];
-                    if (item.timestamp < now) {
-                        // missed!
-                        sendNotification(item.title, item.body, tag);
+                    const tid = item?.taskId ? String(item.taskId) : '';
+                    const matchingTask = tid ? activeById.get(tid) : null;
+                    const isCompleted = (tid && completedIdsSet.has(tid)) || (matchingTask && isTaskDoneStatus(matchingTask)) || (Array.isArray(currentTasks) && tid && !matchingTask);
+                    if (isCompleted) {
+                        delete scheduled[tag];
+                        hasMissed = true;
+                        return;
+                    }
+                    if (item && item.timestamp < now) {
+                        sendNotification(item.title, item.body, tag, tid ? { type: 'quick-task', taskId: tid } : {});
                         delete scheduled[tag];
                         hasMissed = true;
                     }
@@ -2184,7 +2270,7 @@
 
 
             const scheduleForTask = async (task) => {
-                if (!task || !task.dueDate || task.completed) return;
+                if (!task || !task.dueDate || isTaskDoneStatus(task) || completedIdsSet.has(String(task.id))) return;
                 // (2026-07-13) Clear timers & pending schedules without wiping tray. Prev: cancelForTask race
                 const existingTimers = timers.get(task.id);
                 if (existingTimers) {
@@ -2192,6 +2278,7 @@
                     timers.delete(task.id);
                 }
                 await cancelPendingTaskSchedules(task.id);
+                if (completedIdsSet.has(String(task.id))) return;
                 const nativeScheduled = await scheduleNativeTaskNotifications(task);
                 if (nativeScheduled) return;
 
@@ -2206,40 +2293,35 @@
                 const dueMs = dueDateTime.getTime();
                 const taskTimers = [];
                 const taskName = formatTaskText(task.text || task.title || 'Task');
-                const timeStr = formatNotifTime(dueDateTime);
+                const activeRem = task.reminders || { '24h': false, '1h': true, 'due': true };
+                const remEnabled = (stage) => Array.isArray(activeRem) ? activeRem.includes(stage) : activeRem[stage] !== false;
 
-                // (2026-07-13) Clean trailing newlines in reminder bodies. Prev: with \n
+                // (2026-07-13) Guard timer callbacks against completed tasks. Prev: always fired
                 // Timer 1: At exact due time
-                if (dueMs > now) {
+                if (dueMs > now && remEnabled('due')) {
                     const id = setTimeout(() => {
+                        if (completedIdsSet.has(String(task.id))) return;
                         sendNotification(`Task Reminder! 🔥`, `📌 Due Now: ${taskName}`, `faiora-task-${task.id}`, { type: 'quick-task', stage: 'due', taskId: task.id });
-                        const scheduled = JSON.parse(localStorage.getItem('faiora_scheduled_notifs') || '{}');
-                        scheduled[`faiora-task-${task.id}`] = { title: `Task Reminder! 🔥`, body: `📌 Due Now: ${taskName}`, timestamp: dueMs, taskId: task.id };
-                        localStorage.setItem('faiora_scheduled_notifs', JSON.stringify(scheduled));
                     }, dueMs - now);
                     taskTimers.push(id);
                 }
 
                 // Timer 2: 1 hour before
                 const oneHourBefore = dueMs - (1 * 60 * 60 * 1000);
-                if (oneHourBefore > now) {
+                if (oneHourBefore > now && remEnabled('1h')) {
                     const id = setTimeout(() => {
+                        if (completedIdsSet.has(String(task.id))) return;
                         sendNotification(`Task Reminder! 🔥`, `⏳ Due in 1hr: ${taskName}`, `faiora-task-${task.id}`, { type: 'quick-task', stage: '1h', taskId: task.id });
-                        const scheduled = JSON.parse(localStorage.getItem('faiora_scheduled_notifs') || '{}');
-                        scheduled[`faiora-task-${task.id}`] = { title: `Task Reminder! 🔥`, body: `⏳ Due in 1hr: ${taskName}`, timestamp: dueMs, taskId: task.id };
-                        localStorage.setItem('faiora_scheduled_notifs', JSON.stringify(scheduled));
                     }, oneHourBefore - now);
                     taskTimers.push(id);
                 }
 
                 // Timer 3: 24 hours before
                 const twentyFourHoursBefore = dueMs - (24 * 60 * 60 * 1000);
-                if (twentyFourHoursBefore > now) {
+                if (twentyFourHoursBefore > now && remEnabled('24h')) {
                     const id = setTimeout(() => {
+                        if (completedIdsSet.has(String(task.id))) return;
                         sendNotification(`Task Reminder! 🔥`, `⚡ Due in 24hrs: ${taskName}`, `faiora-task-${task.id}`, { type: 'quick-task', stage: '24h', taskId: task.id });
-                        const scheduled = JSON.parse(localStorage.getItem('faiora_scheduled_notifs') || '{}');
-                        scheduled[`faiora-task-${task.id}`] = { title: `Task Reminder! 🔥`, body: `⚡ Due in 24hrs: ${taskName}`, timestamp: dueMs, taskId: task.id };
-                        localStorage.setItem('faiora_scheduled_notifs', JSON.stringify(scheduled));
                     }, twentyFourHoursBefore - now);
                     taskTimers.push(id);
                 }
@@ -2252,9 +2334,11 @@
             // ------------------------------------------------------------------
             // LABEL: NOTIF-LOCAL-CANCEL — Cancel scheduled notifications for a task
             // ------------------------------------------------------------------
-            // (2026-07-13) Safe notification cancellation for APK. Prev: unsafe cancel
+            // (2026-07-13) Purge localStorage, SW, and native schedules unconditionally. Prev: SW-gated
             const cancelForTask = (taskId) => {
                 try {
+                    const tid = String(taskId || '');
+                    if (tid) completedIdsSet.add(tid);
                     const existing = timers.get(taskId);
                     if (existing) {
                         existing.forEach(id => clearTimeout(id));
@@ -2262,6 +2346,24 @@
                     }
                     try { cancelNativeTaskNotifications(taskId); } catch(e) {}
                     try { removeDeliveredTaskNotifications(taskId); } catch(e) {}
+                    try {
+                        const scheduled = JSON.parse(localStorage.getItem('faiora_scheduled_notifs') || '{}');
+                        let changed = false;
+                        ['faiora-task', 'faiora-due', 'faiora-1h', 'faiora-24h'].forEach(prefix => {
+                            if (scheduled[`${prefix}-${tid}`]) {
+                                delete scheduled[`${prefix}-${tid}`];
+                                changed = true;
+                            }
+                        });
+                        Object.keys(scheduled).forEach(k => {
+                            if (String(scheduled[k]?.taskId || '') === tid) {
+                                delete scheduled[k];
+                                changed = true;
+                            }
+                        });
+                        if (changed) localStorage.setItem('faiora_scheduled_notifs', JSON.stringify(scheduled));
+                    } catch(e) {}
+                    postSwMessage({ type: 'MARK_TASK_COMPLETED', taskId: tid, completed: true });
                     if (swRegistration && typeof swRegistration.getNotifications === 'function') {
                         ['faiora-task', 'faiora-due', 'faiora-1h', 'faiora-24h'].forEach(prefix => {
                             try {
@@ -2271,12 +2373,6 @@
                                     })
                                     .catch(() => {});
                             } catch(e) {}
-
-                            try {
-                                const scheduled = JSON.parse(localStorage.getItem('faiora_scheduled_notifs') || '{}');
-                                delete scheduled[`${prefix}-${taskId}`];
-                                localStorage.setItem('faiora_scheduled_notifs', JSON.stringify(scheduled));
-                            } catch(e) {}
                         });
                     }
                 } catch(err) {
@@ -2285,21 +2381,72 @@
             };
 
             // ------------------------------------------------------------------
-            // (2026-07-13) Purge completed task reminders on reschedule. Prev: ignored done
+            // (2026-07-13) Serialized reschedule & orphan completed purge. Prev: racing async loops
             const rescheduleAll = (tasks) => {
-                timers.forEach((timerIds) => timerIds.forEach(id => clearTimeout(id)));
-                timers.clear();
                 if (!tasks || !Array.isArray(tasks)) return;
-                tasks.forEach(t => {
-                    const isDone = !!t.completed || (t.progress !== undefined && t.progress >= 100);
-                    if (isDone) {
-                        cancelForTask(t.id);
-                        if (window.FaioraNativeAlarmBridge?.markTaskCompleted) window.FaioraNativeAlarmBridge.markTaskCompleted(String(t.id), true);
-                    } else if (t.dueDate) {
-                        if (window.FaioraNativeAlarmBridge?.markTaskCompleted) window.FaioraNativeAlarmBridge.markTaskCompleted(String(t.id), false);
-                        scheduleForTask(t);
+                const snapshot = [...tasks];
+                const completedIds = [];
+                const activeIncompleteIds = new Set();
+                snapshot.forEach(t => {
+                    if (!t || !t.id) return;
+                    const tid = String(t.id);
+                    if (isTaskDoneStatus(t)) {
+                        completedIds.push(tid);
+                        completedIdsSet.add(tid);
+                    } else {
+                        completedIdsSet.delete(tid);
+                        activeIncompleteIds.add(tid);
                     }
                 });
+                try {
+                    if (window.FaioraNativeAlarmBridge?.syncCompletedTasks) {
+                        window.FaioraNativeAlarmBridge.syncCompletedTasks(JSON.stringify(completedIds));
+                    } else if (window.FaioraNativeAlarmBridge?.markTaskCompleted) {
+                        completedIds.forEach(id => window.FaioraNativeAlarmBridge.markTaskCompleted(id, true));
+                    }
+                } catch (e) {}
+                postSwMessage({ type: 'SYNC_COMPLETED_TASKS', ids: completedIds });
+
+                if (rescheduleDebounceTimer) clearTimeout(rescheduleDebounceTimer);
+                rescheduleDebounceTimer = setTimeout(() => {
+                    rescheduleChain = rescheduleChain.then(async () => {
+                        timers.forEach((timerIds) => timerIds.forEach(id => clearTimeout(id)));
+                        timers.clear();
+
+                        const plugin = nativeLocalNotifications();
+                        if (plugin && typeof plugin.getPending === 'function') {
+                            try {
+                                const pending = await plugin.getPending();
+                                const staleIds = [];
+                                (pending?.notifications || []).forEach(n => {
+                                    const ex = n?.extra || n?.data || {};
+                                    if (ex.type === 'quick-task' && ex.taskId) {
+                                        const tid = String(ex.taskId);
+                                        if (!activeIncompleteIds.has(tid) || completedIdsSet.has(tid)) {
+                                            staleIds.push(n.id);
+                                        }
+                                    }
+                                });
+                                if (staleIds.length) await cancelNativeNotifications(staleIds);
+                            } catch (e) {}
+                        }
+
+                        for (const t of snapshot) {
+                            if (!t || !t.id) continue;
+                            if (isTaskDoneStatus(t)) {
+                                cancelForTask(t.id);
+                                if (window.FaioraNativeAlarmBridge?.markTaskCompleted) {
+                                    window.FaioraNativeAlarmBridge.markTaskCompleted(String(t.id), true);
+                                }
+                            } else if (t.dueDate) {
+                                if (window.FaioraNativeAlarmBridge?.markTaskCompleted) {
+                                    window.FaioraNativeAlarmBridge.markTaskCompleted(String(t.id), false);
+                                }
+                                await scheduleForTask(t);
+                            }
+                        }
+                    }).catch(() => {});
+                }, 150);
             };
 
             const checkCloudHealth = async () => {
@@ -6878,19 +7025,54 @@
             const isLongPressRef = useRef(false);
             const [isLongPressing, setIsLongPressing] = useState(false);
             const [isPressed, setIsPressed] = useState(false);
-            const [swipeOffset, setSwipeOffset] = useState(0);
+            // (2026-07-13) GPU ref-driven swipe physics; zero React rerenders on drag. Prev: setSwipeOffset
+            const swipeOffsetRef = useRef(0);
             const isSwipingRef = useRef(false);
+            const gestureLockedRef = useRef(null);
+            const thresholdHitRef = useRef(false);
             const startPosRef = useRef({ x: 0, y: 0 });
             const isPointerDownRef = useRef(false);
+            const rafIdRef = useRef(null);
+            const cardElRef = useRef(null);
+            const leftHintRef = useRef(null);
+            const rightHintRef = useRef(null);
+            const deleteBtnRef = useRef(null);
             const [isCompleting, setIsCompleting] = useState(false);
-            // (2026-07-13) Tap debounce guard: prevent double-tap stutter. Prev: none
             const lastTapRef = useRef(0);
-            // (2026-07-13) Optimistic completed state for zero-latency tap. Prev: prop only
             const [isOptimisticCompleted, setIsOptimisticCompleted] = useState(task.completed);
             useEffect(() => {
                 setIsOptimisticCompleted(task.completed);
             }, [task.completed]);
             const isCompletedState = isOptimisticCompleted;
+
+            const applySwipeVisual = useCallback((offset, animate = false) => {
+                const card = cardElRef.current;
+                if (card) {
+                    card.style.transition = animate ? 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+                    card.style.transform = offset === 0 ? 'translate3d(0, 0, 0)' : `translate3d(${offset}px, 0, 0)`;
+                }
+                const leftEl = leftHintRef.current;
+                if (leftEl) {
+                    const showLeft = offset > 2;
+                    leftEl.style.opacity = showLeft ? String(Math.min(offset / 28, 1)) : '0';
+                    leftEl.style.transform = showLeft ? `translate3d(${Math.min(offset * 0.12, 10)}px, 0, 0) scale(${offset >= 72 ? 1.04 : 1})` : 'translate3d(0,0,0)';
+                    leftEl.style.color = offset >= 72 ? '#fcd34d' : '#f97316';
+                }
+                const rightEl = rightHintRef.current;
+                if (rightEl) {
+                    const showRight = offset < -2;
+                    const absX = -offset;
+                    rightEl.style.opacity = showRight ? String(Math.min(absX / 28, 1)) : '0';
+                    rightEl.style.transform = showRight ? `translate3d(${-Math.min(absX * 0.12, 10)}px, 0, 0) scale(${absX >= 72 ? 1.04 : 1})` : 'translate3d(0,0,0)';
+                }
+                if (deleteBtnRef.current) {
+                    deleteBtnRef.current.style.opacity = Math.abs(offset) > 10 ? '0' : '';
+                }
+            }, []);
+
+            useEffect(() => () => {
+                if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current);
+            }, []);
 
             const handlePointerDown = (e) => {
                 if (isSelectionMode) return;
@@ -6898,11 +7080,14 @@
                 isPointerDownRef.current = true;
                 isLongPressRef.current = false;
                 isSwipingRef.current = false;
+                gestureLockedRef.current = null;
+                thresholdHitRef.current = false;
+                swipeOffsetRef.current = 0;
                 setIsPressed(true);
                 startPosRef.current = { x: e.clientX, y: e.clientY };
                 if (timerRef.current) clearTimeout(timerRef.current);
                 timerRef.current = setTimeout(() => {
-                    if (!isSwipingRef.current && Math.abs(swipeOffset) < 10) {
+                    if (!isSwipingRef.current && Math.abs(swipeOffsetRef.current) < 10) {
                         isLongPressRef.current = true;
                         setIsLongPressing(true);
                         if (navigator.vibrate) {
@@ -6918,45 +7103,80 @@
                 if (isSelectionMode || !isPointerDownRef.current) return;
                 const dx = e.clientX - startPosRef.current.x;
                 const dy = Math.abs(e.clientY - startPosRef.current.y);
+                const absDx = Math.abs(dx);
 
-                if (Math.abs(dx) > 8 || dy > 8) {
-                    setIsPressed(false);
+                if (absDx > 6 || dy > 6) {
                     if (timerRef.current) {
                         clearTimeout(timerRef.current);
                         timerRef.current = null;
                     }
+                    setIsPressed(false);
                 }
 
-                if (dy > Math.abs(dx) && !isSwipingRef.current) {
-                    return;
+                if (!gestureLockedRef.current) {
+                    if (dy > 8 && dy > absDx * 1.1) {
+                        gestureLockedRef.current = 'vertical';
+                        return;
+                    }
+                    if (absDx > 7 && absDx >= dy) {
+                        if ((dx > 0 && onUpdateQuickTask) || (dx < 0 && onDelete)) {
+                            gestureLockedRef.current = 'horizontal';
+                            isSwipingRef.current = true;
+                            try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                        } else {
+                            return;
+                        }
+                    } else {
+                        return;
+                    }
+                }
+                if (gestureLockedRef.current !== 'horizontal') return;
+
+                let damped = dx;
+                if (dx > 0 && !onUpdateQuickTask) damped = 0;
+                else if (dx < 0 && !onDelete) damped = 0;
+                else if (dx > 85) damped = 85 + (dx - 85) * 0.35;
+                else if (dx < -85) damped = -85 + (dx + 85) * 0.35;
+                damped = Math.max(-135, Math.min(145, damped));
+
+                const crossed = Math.abs(damped) >= 72;
+                if (crossed && !thresholdHitRef.current) {
+                    thresholdHitRef.current = true;
+                    if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
+                } else if (!crossed && thresholdHitRef.current) {
+                    thresholdHitRef.current = false;
                 }
 
-                if (dx > 8 && onUpdateQuickTask) {
-                    isSwipingRef.current = true;
-                    setSwipeOffset(Math.min(dx, 140));
-                } else if (dx < -8 && onDelete) {
-                    isSwipingRef.current = true;
-                    setSwipeOffset(Math.max(dx, -130));
+                swipeOffsetRef.current = damped;
+                if (!rafIdRef.current) {
+                    rafIdRef.current = requestAnimationFrame(() => {
+                        rafIdRef.current = null;
+                        applySwipeVisual(swipeOffsetRef.current, false);
+                    });
                 }
             };
 
-            const handlePointerUp = () => {
+            const handlePointerUp = (e) => {
                 if (isSelectionMode) return;
                 isPointerDownRef.current = false;
+                gestureLockedRef.current = null;
                 setIsPressed(false);
                 setIsLongPressing(false);
                 if (timerRef.current) {
                     clearTimeout(timerRef.current);
                     timerRef.current = null;
                 }
+                if (rafIdRef.current) {
+                    cancelAnimationFrame(rafIdRef.current);
+                    rafIdRef.current = null;
+                }
+                try { if (e?.pointerId != null && e?.currentTarget?.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
+                const finalOffset = swipeOffsetRef.current;
                 if (isSwipingRef.current) {
-                    // (2026-07-13) 8-char cap so "moved to Tomorrow" fits fully. Prev: 12-char
                     const raw = (task.text || 'Task').trim();
                     const displayName = raw.length > 8 ? raw.slice(0, 4) + '…' + raw.slice(-3) : raw;
                     
-                    // (2026-07-13) Route swipe right to tomorrow unless past due. Prev: today
-                    if (swipeOffset >= 75 && onUpdateQuickTask) {
-                        const now = new Date();
+                    if (finalOffset >= 72 && onUpdateQuickTask) {
                         window._faioraLastSwipe = window._faioraLastSwipe || new Map();
                         const lastSwipe = window._faioraLastSwipe.get(task.id);
                         const nowMs = Date.now();
@@ -6989,19 +7209,20 @@
                         const prevDueDate = task.dueDate;
                         const prevDueTime = task.dueTime;
                         onUpdateQuickTask(task.id, task.text, targetDate, targetTime, task.categories, task.progress);
-                        if (navigator.vibrate) try { navigator.vibrate([40, 60, 40]); } catch {}
+                        if (navigator.vibrate) try { navigator.vibrate([25, 40, 25]); } catch {}
                         if (showToast) {
                             showToast(toastLabel, {
                                 label: 'UNDO',
                                 onClick: () => onUpdateQuickTask(task.id, task.text, prevDueDate, prevDueTime, task.categories, task.progress)
                             });
                         }
-                    } else if (swipeOffset <= -75 && onDelete) {
-                        if (navigator.vibrate) try { navigator.vibrate([40, 80]); } catch {}
+                    } else if (finalOffset <= -72 && onDelete) {
+                        if (navigator.vibrate) try { navigator.vibrate([30, 60]); } catch {}
                         onDelete(task.id);
                     }
-                    setSwipeOffset(0);
-                    setTimeout(() => { isSwipingRef.current = false; }, 150);
+                    swipeOffsetRef.current = 0;
+                    applySwipeVisual(0, true);
+                    setTimeout(() => { isSwipingRef.current = false; }, 160);
                 }
             };
 
@@ -7010,12 +7231,11 @@
                     if (onSelectToggle) onSelectToggle(task.id);
                     return;
                 }
-                // (2026-07-13) 350ms tap debounce; prevents double-tap ghost clicks. Prev: none
                 const now = Date.now();
                 if (now - lastTapRef.current < 350) return;
                 lastTapRef.current = now;
 
-                if (isLongPressRef.current || isSwipingRef.current || Math.abs(swipeOffset) > 10) {
+                if (isLongPressRef.current || isSwipingRef.current || Math.abs(swipeOffsetRef.current) > 10) {
                     isLongPressRef.current = false;
                     return;
                 }
@@ -7058,61 +7278,51 @@
                 }
             };
 
-            // (2026-07-13) Route swipe right to tomorrow unless past due. Prev: today
-            const swipeRescheduleInfo = swipeOffset > 0 ? (() => {
-                const lastSwipe = window._faioraLastSwipe?.get(task.id);
-                if (lastSwipe && lastSwipe.action === 'later' && (Date.now() - lastSwipe.timestamp <= 3000)) {
-                    return { label: 'PRIO', icon: 'priority_high' };
-                }
+            // (2026-07-13) Precompute swipe hint for GPU ref layer. Prev: computed on state change
+            const swipeRescheduleInfo = useMemo(() => {
                 const plan = getSwipeReschedulePlan(task, isOverdue);
                 return { label: plan.label, icon: plan.icon };
-            })() : null;
+            }, [task.dueDate, task.dueTime, isOverdue]);
 
             return (
                 <div 
-                    // (2026-07-13) Unclip outer glow on quick task card. Prev: overflow-hidden
                     className="quick-task-card relative rounded-2xl select-none"
                     style={{
                         minHeight: (hideDateSubtitle && !task.dueTime) ? '38px' : (window.innerWidth < 768 ? '46px' : 'auto'),
                         maxHeight: '300px',
-                        opacity: 1,
-                        transform: 'scale(1) translateY(0)',
-                        transition: 'opacity 0.2s ease, transform 0.2s ease, filter 0.2s ease'
+                        contain: 'layout style'
                     }}
                 >
-                    {swipeOffset > 0 && swipeRescheduleInfo && (
-                        <div 
-                            className="absolute inset-y-0 left-0 flex items-center pl-3.5 gap-1.5 z-0 pointer-events-none"
-                            // (2026-07-13) Clip to exposed gap only so text won't bleed through transparent card. Prev: full-width absolute
-                            style={{ opacity: Math.min(swipeOffset / 20, 1), width: `${Math.max(0, swipeOffset)}px`, overflow: 'hidden' }}
-                        >
-                            <span className="material-symbols-outlined text-lg text-primary drop-shadow-[0_0_8px_rgba(249,115,22,0.8)]">{swipeRescheduleInfo.icon}</span>
-                            <span className={`text-[11px] md:text-xs font-black font-montserrat uppercase tracking-wider ${swipeOffset >= 75 ? 'text-amber-300 drop-shadow-[0_0_12px_rgba(249,115,22,1)]' : 'text-primary drop-shadow-[0_0_8px_rgba(249,115,22,0.8)]'}`}>
-                                {swipeRescheduleInfo.label}
-                            </span>
-                        </div>
-                    )}
-                    {swipeOffset < 0 && (
-                        <div 
-                            className="absolute inset-y-0 right-0 flex items-center justify-end pr-3.5 gap-1.5 z-0 pointer-events-none"
-                            // (2026-07-13) Clip to exposed gap only so text won't bleed through transparent card. Prev: full-width absolute
-                            style={{ opacity: Math.min(Math.abs(swipeOffset) / 20, 1), width: `${Math.max(0, -swipeOffset)}px`, overflow: 'hidden' }}
-                        >
-                            <span className={`text-[11px] md:text-xs font-black font-montserrat uppercase tracking-wider ${swipeOffset <= -75 ? 'text-red-400 drop-shadow-[0_0_12px_rgba(239,68,68,1)]' : 'text-red-500 drop-shadow-[0_0_8px_rgba(239,68,68,0.8)]'}`}>
-                                DELETE
-                            </span>
-                            <span className="material-symbols-outlined text-lg text-red-500 drop-shadow-[0_0_8px_rgba(239,68,68,0.8)]">delete</span>
-                        </div>
-                    )}
+                    {/* Left reschedule hint layer updated via GPU ref */}
+                    <div
+                        ref={leftHintRef}
+                        className="qt-swipe-hint-left absolute inset-y-0 left-0 flex items-center pl-3.5 gap-1.5 z-0 pointer-events-none text-primary"
+                        style={{ opacity: 0, willChange: 'transform, opacity' }}
+                    >
+                        <span className="material-symbols-outlined text-lg">{swipeRescheduleInfo.icon}</span>
+                        <span className="text-[11px] md:text-xs font-black font-montserrat uppercase tracking-wider">
+                            {swipeRescheduleInfo.label}
+                        </span>
+                    </div>
+                    {/* Right delete hint layer updated via GPU ref */}
+                    <div
+                        ref={rightHintRef}
+                        className="qt-swipe-hint-right absolute inset-y-0 right-0 flex items-center justify-end pr-3.5 gap-1.5 z-0 pointer-events-none text-red-500"
+                        style={{ opacity: 0, willChange: 'transform, opacity' }}
+                    >
+                        <span className="text-[11px] md:text-xs font-black font-montserrat uppercase tracking-wider">DELETE</span>
+                        <span className="material-symbols-outlined text-lg">delete</span>
+                    </div>
 
-                    {/* (2026-07-13) Reduced vertical padding in task card. Prev: py-2/py-2.5 */}
+                    {/* (2026-07-13) GPU translate3d swipe surface without transition-all. Prev: transition-all */}
                     <div 
-                        className={`glass-panel rounded-2xl ${hideDateSubtitle ? 'py-1.5 px-3 md:py-2 md:px-3.5' : 'py-2 px-3 md:py-2.5 md:px-4'} flex items-center justify-between group hover:bg-white/[0.07] hover:border-primary/30 active:bg-white/[0.08] active:border-primary/40 transition-all duration-200 cursor-pointer border shadow-lg hover:shadow-primary/5 select-none relative z-10 ${isSelectionMode && isSelected ? '!border-primary !bg-primary/15 shadow-md shadow-primary/20 scale-[0.99]' : ''} ${(isCompletedState || isCompleting) && !isSelectionMode ? 'opacity-40 grayscale-[0.5]' : ''} ${isLongPressing ? 'border-primary/80 shadow-[0_0_0_2px_rgba(249,115,22,0.4)] bg-primary/10 scale-[0.98]' : isPressed && !isSelectionMode ? 'border-primary/50 bg-white/[0.08] shadow-md shadow-primary/15 scale-[0.99]' : isOverdue && !(isCompletedState || isCompleting) && !isSelectionMode ? 'border-red-500/30' : isNearDeadline && !(isCompletedState || isCompleting) && !isSelectionMode ? 'border-primary/60' : isDueToday && !(isCompletedState || isCompleting) && !isSelectionMode ? 'border-primary/40' : 'border-white/5'} ${isDueToday && !isNearDeadline && !(isCompletedState || isCompleting) && !isSelectionMode ? 'today-task-glow' : ''} ${isNearDeadline && !(isCompletedState || isCompleting) && !isSelectionMode ? 'near-deadline-glow' : ''} ${isDueTomorrow && !(isCompletedState || isCompleting) && !isSelectionMode ? 'tomorrow-glow' : ''}`}
+                        ref={cardElRef}
+                        className={`glass-panel rounded-2xl ${hideDateSubtitle ? 'py-1.5 px-3 md:py-2 md:px-3.5' : 'py-2 px-3 md:py-2.5 md:px-4'} flex items-center justify-between group hover:bg-white/[0.07] hover:border-primary/30 active:bg-white/[0.08] active:border-primary/40 transition-colors duration-150 cursor-pointer border shadow-lg hover:shadow-primary/5 select-none relative z-10 ${isSelectionMode && isSelected ? '!border-primary !bg-primary/15 shadow-md shadow-primary/20 scale-[0.99]' : ''} ${(isCompletedState || isCompleting) && !isSelectionMode ? 'opacity-40 grayscale-[0.5]' : ''} ${isLongPressing ? 'border-primary/80 shadow-[0_0_0_2px_rgba(249,115,22,0.4)] bg-primary/10 scale-[0.98]' : isPressed && !isSelectionMode ? 'border-primary/50 bg-white/[0.08] shadow-md shadow-primary/15' : isOverdue && !(isCompletedState || isCompleting) && !isSelectionMode ? 'border-red-500/30' : isNearDeadline && !(isCompletedState || isCompleting) && !isSelectionMode ? 'border-primary/60' : isDueToday && !(isCompletedState || isCompleting) && !isSelectionMode ? 'border-primary/40' : 'border-white/5'} ${isDueToday && !isNearDeadline && !(isCompletedState || isCompleting) && !isSelectionMode ? 'today-task-glow' : ''} ${isNearDeadline && !(isCompletedState || isCompleting) && !isSelectionMode ? 'near-deadline-glow' : ''} ${isDueTomorrow && !(isCompletedState || isCompleting) && !isSelectionMode ? 'tomorrow-glow' : ''}`}
                         style={{ 
                             minHeight: (hideDateSubtitle && !task.dueTime) ? '38px' : (window.innerWidth < 768 ? '46px' : 'auto'),
                             touchAction: 'pan-y',
-                            transform: `translateX(${swipeOffset}px)`,
-                            transition: isSwipingRef.current ? 'none' : 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
+                            willChange: 'transform',
+                            transform: 'translate3d(0, 0, 0)'
                         }}
                         onClick={handleClick}
                         onPointerDown={handlePointerDown}
@@ -7167,9 +7377,9 @@
                     )}
                     {/* (2026-07-13) Close inner card and outer wrapper divs. Prev: missing div */}
                     <button 
+                        ref={deleteBtnRef}
                         onClick={(e) => { e.stopPropagation(); onDelete(task.id); }}
-                        className="opacity-60 md:opacity-0 group-hover:opacity-100 p-1.5 md:p-2 -mr-1 text-white/40 hover:text-red-400 transition-all duration-200 pointer-events-auto transform hover:scale-110 flex-shrink-0 self-center"
-                        style={{ opacity: Math.abs(swipeOffset) > 10 ? 0 : undefined }}
+                        className="opacity-60 md:opacity-0 group-hover:opacity-100 p-1.5 md:p-2 -mr-1 text-white/40 hover:text-red-400 transition-opacity duration-150 pointer-events-auto transform hover:scale-110 flex-shrink-0 self-center"
                         title="Delete Task"
                     >
                         <span className="material-symbols-outlined text-lg md:text-xl">delete</span>
@@ -7180,6 +7390,7 @@
         });
 
         // (2026-07-13) Swipeable notepad task item. Prev: static inline row
+        // (2026-07-13) GPU ref-driven notepad swipe for lag-free PC/mobile. Prev: state drag
         const QuickTaskNotepadItem = React.memo(({
             task,
             secKey,
@@ -7199,21 +7410,52 @@
             groupBy,
             showCheckedTasks = true
         }) => {
-            const [swipeOffset, setSwipeOffset] = useState(0);
+            const swipeOffsetRef = useRef(0);
             const isSwipingRef = useRef(false);
+            const gestureLockedRef = useRef(null);
+            const thresholdHitRef = useRef(false);
             const startPosRef = useRef({ x: 0, y: 0 });
             const isPointerDownRef = useRef(false);
+            const rafIdRef = useRef(null);
+            const rowElRef = useRef(null);
+            const leftHintRef = useRef(null);
+            const rightHintRef = useRef(null);
             const timerRef = useRef(null);
             const isLongPressRef = useRef(false);
-            // (2026-07-13) Restore hover, tap & longpress effects. Prev: missing states
             const [isPressed, setIsPressed] = useState(false);
             const [isLongPressing, setIsLongPressing] = useState(false);
 
             const taskProgress = task.progress !== undefined ? task.progress : (task.completed ? 100 : 0);
             const isInProgress = taskProgress > 0 && taskProgress < 100;
             const { isOverdue } = formatDueDate(task.dueDate, task.dueTime);
-            // (2026-07-13) Subtle light reddish flag for past due. Prev: none
             const isPastDue = !task.completed && (isOverdue || Boolean(secKey && (secKey.startsWith('pastDue') || secKey === 'yesterday')));
+
+            const applyNotepadSwipeVisual = useCallback((offset, animate = false) => {
+                const row = rowElRef.current;
+                if (row) {
+                    row.style.transition = animate ? 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease' : 'none';
+                    row.style.transform = offset === 0 ? 'translate3d(0, 0, 0)' : `translate3d(${offset}px, 0, 0)`;
+                    row.style.backgroundColor = Math.abs(offset) > 4 ? 'rgba(34, 30, 27, 0.92)' : '';
+                }
+                const leftEl = leftHintRef.current;
+                if (leftEl) {
+                    const showLeft = offset > 2;
+                    leftEl.style.opacity = showLeft ? String(Math.min(offset / 24, 1)) : '0';
+                    leftEl.style.transform = showLeft ? `translate3d(${Math.min(offset * 0.1, 8)}px, 0, 0) scale(${offset >= 72 ? 1.04 : 1})` : 'translate3d(0,0,0)';
+                    leftEl.style.color = offset >= 72 ? '#fcd34d' : '#f97316';
+                }
+                const rightEl = rightHintRef.current;
+                if (rightEl) {
+                    const showRight = offset < -2;
+                    const absX = -offset;
+                    rightEl.style.opacity = showRight ? String(Math.min(absX / 24, 1)) : '0';
+                    rightEl.style.transform = showRight ? `translate3d(${-Math.min(absX * 0.1, 8)}px, 0, 0) scale(${absX >= 72 ? 1.04 : 1})` : 'translate3d(0,0,0)';
+                }
+            }, []);
+
+            useEffect(() => () => {
+                if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current);
+            }, []);
 
             const handlePointerDown = (e) => {
                 if (isSelectionMode) return;
@@ -7221,11 +7463,14 @@
                 isPointerDownRef.current = true;
                 isLongPressRef.current = false;
                 isSwipingRef.current = false;
+                gestureLockedRef.current = null;
+                thresholdHitRef.current = false;
+                swipeOffsetRef.current = 0;
                 setIsPressed(true);
                 startPosRef.current = { x: e.clientX, y: e.clientY };
                 if (timerRef.current) clearTimeout(timerRef.current);
                 timerRef.current = setTimeout(() => {
-                    if (!isSwipingRef.current && Math.abs(swipeOffset) < 10) {
+                    if (!isSwipingRef.current && Math.abs(swipeOffsetRef.current) < 10) {
                         isLongPressRef.current = true;
                         setIsLongPressing(true);
                         if (navigator.vibrate) {
@@ -7241,43 +7486,80 @@
                 if (isSelectionMode || !isPointerDownRef.current) return;
                 const dx = e.clientX - startPosRef.current.x;
                 const dy = Math.abs(e.clientY - startPosRef.current.y);
+                const absDx = Math.abs(dx);
 
-                if (Math.abs(dx) > 8 || dy > 8) {
-                    setIsPressed(false);
+                if (absDx > 6 || dy > 6) {
                     if (timerRef.current) {
                         clearTimeout(timerRef.current);
                         timerRef.current = null;
                     }
+                    setIsPressed(false);
                 }
 
-                if (dy > Math.abs(dx) && !isSwipingRef.current) {
-                    return;
+                if (!gestureLockedRef.current) {
+                    if (dy > 8 && dy > absDx * 1.1) {
+                        gestureLockedRef.current = 'vertical';
+                        return;
+                    }
+                    if (absDx > 6 && absDx >= dy) {
+                        if ((dx > 0 && onUpdateQuickTask) || (dx < 0 && onDelete)) {
+                            gestureLockedRef.current = 'horizontal';
+                            isSwipingRef.current = true;
+                            try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                        } else {
+                            return;
+                        }
+                    } else {
+                        return;
+                    }
+                }
+                if (gestureLockedRef.current !== 'horizontal') return;
+
+                let damped = dx;
+                if (dx > 0 && !onUpdateQuickTask) damped = 0;
+                else if (dx < 0 && !onDelete) damped = 0;
+                else if (dx > 85) damped = 85 + (dx - 85) * 0.35;
+                else if (dx < -85) damped = -85 + (dx + 85) * 0.35;
+                damped = Math.max(-130, Math.min(140, damped));
+
+                const crossed = Math.abs(damped) >= 72;
+                if (crossed && !thresholdHitRef.current) {
+                    thresholdHitRef.current = true;
+                    if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
+                } else if (!crossed && thresholdHitRef.current) {
+                    thresholdHitRef.current = false;
                 }
 
-                if (dx > 8 && onUpdateQuickTask) {
-                    isSwipingRef.current = true;
-                    setSwipeOffset(Math.min(dx, 140));
-                } else if (dx < -8 && onDelete) {
-                    isSwipingRef.current = true;
-                    setSwipeOffset(Math.max(dx, -130));
+                swipeOffsetRef.current = damped;
+                if (!rafIdRef.current) {
+                    rafIdRef.current = requestAnimationFrame(() => {
+                        rafIdRef.current = null;
+                        applyNotepadSwipeVisual(swipeOffsetRef.current, false);
+                    });
                 }
             };
 
-            const handlePointerUp = () => {
+            const handlePointerUp = (e) => {
                 if (isSelectionMode) return;
                 isPointerDownRef.current = false;
+                gestureLockedRef.current = null;
                 setIsPressed(false);
                 setIsLongPressing(false);
                 if (timerRef.current) {
                     clearTimeout(timerRef.current);
                     timerRef.current = null;
                 }
+                if (rafIdRef.current) {
+                    cancelAnimationFrame(rafIdRef.current);
+                    rafIdRef.current = null;
+                }
+                try { if (e?.pointerId != null && e?.currentTarget?.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
+                const finalOffset = swipeOffsetRef.current;
                 if (isSwipingRef.current) {
                     const raw = (task.text || 'Task').trim();
                     const displayName = raw.length > 8 ? raw.slice(0, 4) + '…' + raw.slice(-3) : raw;
 
-                    // (2026-07-13) Dynamic reschedule plan in notepad swipe right. Prev: today
-                    if (swipeOffset >= 75 && onUpdateQuickTask) {
+                    if (finalOffset >= 72 && onUpdateQuickTask) {
                         const nowMs = Date.now();
                         const plan = getSwipeReschedulePlan(task, isOverdue);
                         const targetDate = plan.targetDate;
@@ -7295,59 +7577,36 @@
                         const prevDueDate = task.dueDate;
                         const prevDueTime = task.dueTime;
                         onUpdateQuickTask(task.id, task.text, targetDate, targetTime, task.categories, task.progress);
-                        if (navigator.vibrate) try { navigator.vibrate([40, 60, 40]); } catch {}
+                        if (navigator.vibrate) try { navigator.vibrate([25, 40, 25]); } catch {}
                         if (showToast) {
                             showToast(toastLabel, {
                                 label: 'UNDO',
                                 onClick: () => onUpdateQuickTask(task.id, task.text, prevDueDate, prevDueTime, task.categories, task.progress)
                             });
                         }
-                    } else if (swipeOffset <= -75 && onDelete) {
-                        if (navigator.vibrate) try { navigator.vibrate([40, 80]); } catch {}
+                    } else if (finalOffset <= -72 && onDelete) {
+                        if (navigator.vibrate) try { navigator.vibrate([30, 60]); } catch {}
                         onDelete(task.id);
                     }
-                    setSwipeOffset(0);
-                    setTimeout(() => { isSwipingRef.current = false; }, 150);
+                    swipeOffsetRef.current = 0;
+                    applyNotepadSwipeVisual(0, true);
+                    setTimeout(() => { isSwipingRef.current = false; }, 160);
                 }
             };
 
             const handleClick = (e) => {
-                console.log('[NOTEPAD] handleClick called', { 
-                    isSelectionMode, 
-                    isLongPress: isLongPressRef.current, 
-                    isSwiping: isSwipingRef.current, 
-                    swipeOffset, 
-                    swipeOffsetAbs: Math.abs(swipeOffset),
-                    completed: task.completed,
-                    taskId: task.id
-                });
-                
                 if (isSelectionMode) {
-                    console.log('[NOTEPAD] Selection mode - toggling selection');
                     if (onSelectToggle) onSelectToggle(task.id);
                     return;
                 }
-                
-                // Check guards
                 if (isLongPressRef.current) {
-                    console.log('[NOTEPAD] Blocked by long press guard');
                     isLongPressRef.current = false;
                     return;
                 }
-                
-                if (isSwipingRef.current) {
-                    console.log('[NOTEPAD] Blocked by swiping guard');
+                if (isSwipingRef.current || Math.abs(swipeOffsetRef.current) > 10) {
                     return;
                 }
                 
-                if (Math.abs(swipeOffset) > 10) {
-                    console.log('[NOTEPAD] Blocked by swipe offset guard:', swipeOffset);
-                    return;
-                }
-                
-                // FIX 2026-10-04: Trigger completion animations for notepad view
-                // (2026-07-13) Skip fade-out when eye icon is on in notepad/category. Prev: all
-                // FIX 2026-10-05: Disable checkmark sparks on homepage notepad/category views to reduce lag
                 const isCompleting = !task.completed;
                 if (isCompleting) {
                     const taskElement = e.currentTarget;
@@ -7383,36 +7642,33 @@
                 }
             };
 
-            // (2026-07-13) Dynamic reschedule plan in notepad swipe right. Prev: today
-            const swipeRescheduleInfo = swipeOffset > 0 ? getSwipeReschedulePlan(task, isOverdue) : null;
+            const swipeRescheduleInfo = useMemo(() => getSwipeReschedulePlan(task, isOverdue), [task.dueDate, task.dueTime, isOverdue]);
 
             return (
-                <div className="relative overflow-hidden rounded-lg select-none">
-                    {/* (2026-07-13) Add subtle 3px glow to swipe labels. Prev: no glow */}
-                    {swipeOffset > 0 && swipeRescheduleInfo && (
-                        <div 
-                            className="absolute inset-y-0 left-0 flex items-center pl-2.5 gap-1.5 z-0 pointer-events-none"
-                            style={{ opacity: Math.min(swipeOffset / 20, 1), width: `${Math.max(0, swipeOffset)}px`, overflow: 'hidden' }}
-                        >
-                            <span className="material-symbols-outlined text-base text-primary drop-shadow-[0_0_3px_rgba(249,115,22,0.5)]">{swipeRescheduleInfo.icon}</span>
-                            <span className={`text-[10px] font-black font-montserrat uppercase tracking-wider ${swipeOffset >= 75 ? 'text-amber-300 drop-shadow-[0_0_4px_rgba(249,115,22,0.6)]' : 'text-primary drop-shadow-[0_0_3px_rgba(249,115,22,0.4)]'}`}>
-                                {swipeRescheduleInfo.label}
-                            </span>
-                        </div>
-                    )}
-                    {swipeOffset < 0 && (
-                        <div 
-                            className="absolute inset-y-0 right-0 flex items-center justify-end pr-2.5 gap-1.5 z-0 pointer-events-none"
-                            style={{ opacity: Math.min(Math.abs(swipeOffset) / 20, 1), width: `${Math.max(0, -swipeOffset)}px`, overflow: 'hidden' }}
-                        >
-                            <span className={`text-[10px] font-black font-montserrat uppercase tracking-wider ${swipeOffset <= -75 ? 'text-red-400 drop-shadow-[0_0_4px_rgba(239,68,68,0.6)]' : 'text-red-500 drop-shadow-[0_0_3px_rgba(239,68,68,0.4)]'}`}>
-                                DELETE
-                            </span>
-                            <span className="material-symbols-outlined text-base text-red-500 drop-shadow-[0_0_3px_rgba(239,68,68,0.5)]">delete</span>
-                        </div>
-                    )}
+                <div className="qt-notepad-swipe-row relative overflow-hidden rounded-lg select-none" style={{ contain: 'layout style' }}>
+                    {/* Left reschedule hint layer updated via GPU ref */}
+                    <div
+                        ref={leftHintRef}
+                        className="qt-notepad-swipe-left absolute inset-y-0 left-0 flex items-center pl-2.5 gap-1.5 z-0 pointer-events-none text-primary"
+                        style={{ opacity: 0, willChange: 'transform, opacity' }}
+                    >
+                        <span className="material-symbols-outlined text-base">{swipeRescheduleInfo.icon}</span>
+                        <span className="text-[10px] font-black font-montserrat uppercase tracking-wider">
+                            {swipeRescheduleInfo.label}
+                        </span>
+                    </div>
+                    {/* Right delete hint layer updated via GPU ref */}
+                    <div
+                        ref={rightHintRef}
+                        className="qt-notepad-swipe-right absolute inset-y-0 right-0 flex items-center justify-end pr-2.5 gap-1.5 z-0 pointer-events-none text-red-500"
+                        style={{ opacity: 0, willChange: 'transform, opacity' }}
+                    >
+                        <span className="text-[10px] font-black font-montserrat uppercase tracking-wider">DELETE</span>
+                        <span className="material-symbols-outlined text-base">delete</span>
+                    </div>
 
                     <div
+                        ref={rowElRef}
                         data-task-id={task.id}
                         onTouchStart={isSelectionMode ? (e) => handleItemTouchStart(task, e) : undefined}
                         onTouchEnd={isSelectionMode ? handleItemTouchEnd : undefined}
@@ -7426,14 +7682,12 @@
                             e.preventDefault();
                             if (!isSelectionMode && onEditQuickTask) onEditQuickTask(task);
                         }}
-                        // (2026-07-13) Reduce notepad item vertical padding. Prev: py-1
-                        className={`qt-notepad-item relative z-10 flex items-start justify-between gap-2.5 py-0.5 px-1.5 rounded-lg hover:bg-white/[0.05] active:bg-white/[0.08] cursor-pointer select-none group transition-all duration-150 ${isLongPressing || longPressingId === task.id ? 'bg-primary/10' : isPressed ? 'bg-white/[0.06]' : ''} ${isSelected ? '!bg-primary/15 !border border-primary/40 shadow-sm shadow-primary/20' : ''}`}
+                        className={`qt-notepad-item relative z-10 flex items-start justify-between gap-2.5 py-0.5 px-1.5 rounded-lg hover:bg-white/[0.05] active:bg-white/[0.08] cursor-pointer select-none group transition-colors duration-150 ${isLongPressing || longPressingId === task.id ? 'bg-primary/10' : isPressed ? 'bg-white/[0.06]' : ''} ${isSelected ? '!bg-primary/15 !border border-primary/40 shadow-sm shadow-primary/20' : ''}`}
                         style={{
-                            // (2026-07-13) Transparent bg on swiping item. Prev: rgba(20, 20, 24, 0.95)
                             opacity: (task.completed && !isSelectionMode) ? 0.4 : 1,
                             touchAction: 'pan-y',
-                            transform: `translateX(${swipeOffset}px)`,
-                            transition: isSwipingRef.current ? 'none' : 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease'
+                            willChange: 'transform',
+                            transform: 'translate3d(0, 0, 0)'
                         }}
                     >
                         <div className="flex items-start gap-2.5 min-w-0 flex-1 pointer-events-none">
@@ -7488,8 +7742,8 @@
             );
         });
 
-        // (2026-07-13) Add swipe props to QuickTasksNotepadView. Prev: no swipe
-        const QuickTasksNotepadView = ({ tasks = [], onToggle, onSaveToNotes, onEditQuickTask, onDelete, onUpdateQuickTask, showToast, groupBy = 'date', categoriesOrder = [], isSelectionMode = false, selectedTasks = [], onSelectToggle, onToggleSelectionMode }) => {
+        // (2026-07-13) Memoized notepad with custom sections & rename. Prev: static sections
+        const QuickTasksNotepadView = React.memo(({ tasks = [], onToggle, onSaveToNotes, onAddQuickTask, onEditQuickTask, onDelete, onUpdateQuickTask, showToast, groupBy = 'date', categoriesOrder = [], isSelectionMode = false, selectedTasks = [], onSelectToggle, onToggleSelectionMode }) => {
             const [showCheckedTasks, setShowCheckedTasks] = useState(() => {
                 try {
                     const saved = localStorage.getItem('faiora_qt_notepad_show_checked');
@@ -7498,19 +7752,65 @@
                     return true;
                 }
             });
-            // (2026-07-13) Track IDs mid-completion for fade-out anim. Prev: none
             const [completingIds, setCompletingIds] = useState(new Set());
+            const [customSections, setCustomSections] = useState(() => loadCustomNotepadSections());
+            const [editingSectionId, setEditingSectionId] = useState(null);
+            const [editingSectionName, setEditingSectionName] = useState('');
 
             const [categoryVersion, setCategoryVersion] = useState(0);
             React.useEffect(() => {
                 const handleUpdate = () => setCategoryVersion(v => v + 1);
+                const handleSectionsUpdate = () => setCustomSections(loadCustomNotepadSections());
                 window.addEventListener('faiora_qt_categories_updated', handleUpdate);
+                window.addEventListener('faiora_qt_custom_sections_updated', handleSectionsUpdate);
                 window.addEventListener('storage', handleUpdate);
+                window.addEventListener('storage', handleSectionsUpdate);
                 return () => {
                     window.removeEventListener('faiora_qt_categories_updated', handleUpdate);
+                    window.removeEventListener('faiora_qt_custom_sections_updated', handleSectionsUpdate);
                     window.removeEventListener('storage', handleUpdate);
+                    window.removeEventListener('storage', handleSectionsUpdate);
                 };
             }, []);
+
+            const handleAddCustomSection = () => {
+                const newSec = {
+                    id: 'sec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                    name: 'NEW SECTION'
+                };
+                const updated = saveCustomNotepadSections([...customSections, newSec]);
+                setCustomSections(updated);
+                setEditingSectionId(newSec.id);
+                setEditingSectionName(newSec.name);
+            };
+
+            const handleCommitSectionRename = (secId) => {
+                const trimmed = (editingSectionName || '').trim();
+                if (trimmed) {
+                    const updated = saveCustomNotepadSections(
+                        customSections.map(s => s.id === secId ? { ...s, name: trimmed } : s)
+                    );
+                    setCustomSections(updated);
+                }
+                setEditingSectionId(null);
+                setEditingSectionName('');
+            };
+
+            const handleMoveCustomSection = (index, delta) => {
+                const target = index + delta;
+                if (target < 0 || target >= customSections.length) return;
+                const copy = [...customSections];
+                const [moved] = copy.splice(index, 1);
+                copy.splice(target, 0, moved);
+                setCustomSections(saveCustomNotepadSections(copy));
+            };
+
+            const handleDeleteCustomSection = (secId) => {
+                const updated = saveCustomNotepadSections(customSections.filter(s => s.id !== secId));
+                setCustomSections(updated);
+                if (editingSectionId === secId) setEditingSectionId(null);
+                if (showToast) showToast('Section removed (tasks kept)');
+            };
 
             const toggleShowChecked = () => {
                 setShowCheckedTasks(prev => {
@@ -7520,7 +7820,7 @@
                 });
             };
 
-            const dailyData = useMemo(() => groupQuickTasksDaily(tasks, showCheckedTasks), [tasks, showCheckedTasks]);
+            const dailyData = useMemo(() => groupQuickTasksDaily(tasks, showCheckedTasks, customSections), [tasks, showCheckedTasks, customSections]);
 
             // (2026-07-13) Sort categories by saved settings sequence. Prev: alphabetical
             const categoryData = useMemo(() => {
@@ -7760,8 +8060,18 @@
                                 <p className="qt-notepad-subtitle text-[9px] text-white/40 font-montserrat truncate">{activeCount} tasks ready to sync</p>
                             </div>
                         </div>
-                        {/* (2026-07-13) Icon-only select button next to save. Prev: text + icon */}
+                        {/* (2026-07-13) Add section button alongside select & save. Prev: 2 buttons */}
                         <div className="flex items-center gap-1.5 shrink-0">
+                            {groupBy !== 'category' && (
+                                <button
+                                    type="button"
+                                    onClick={handleAddCustomSection}
+                                    className="qt-notepad-add-section-btn w-8 h-8 rounded-xl bg-white/5 hover:bg-primary/20 text-white/60 hover:text-primary border border-white/10 hover:border-primary/30 transition-all flex items-center justify-center shrink-0 active:scale-95"
+                                    title="Add new section below Pinned"
+                                >
+                                    <span className="material-symbols-outlined text-base">playlist_add</span>
+                                </button>
+                            )}
                             {onToggleSelectionMode && (
                                 <button
                                     type="button"
@@ -7772,7 +8082,6 @@
                                     <span className="material-symbols-outlined text-base">{isSelectionMode ? 'close' : 'checklist'}</span>
                                 </button>
                             )}
-                            {/* (2026-07-13) Set save button equal size to select icon. Prev: wide text pill */}
                             <button
                                 type="button"
                                 onClick={handleSave}
@@ -7800,32 +8109,115 @@
                                 const displayItems = isFinishedSec
                                     ? sec.items.slice((currentPage - 1) * FINISHED_PAGE_SIZE, currentPage * FINISHED_PAGE_SIZE)
                                     : sec.items;
+                                const isEditingThisSection = sec.isCustomSection && editingSectionId === sec.customSectionId;
 
                                 return (
                                 <div key={sec.key} className="qt-notepad-section space-y-1.5">
-                                    <div className="flex items-center gap-2">
+                                    <div className="qt-notepad-section-header flex items-center gap-1.5 group/sec">
                                         {sec.isPinned && (
                                             <span className="material-symbols-outlined text-primary text-[13px]">push_pin</span>
                                         )}
-                                        <h4 className={`qt-notepad-section-title text-[11px] font-bold uppercase tracking-wider font-montserrat ${sec.isPastDue ? 'text-red-400' : 'text-primary'}`}>
-                                            {sec.shortLabel || sec.label}
-                                        </h4>
+                                        {sec.isCustomSection && (
+                                            <span className="material-symbols-outlined text-amber-400/80 text-[13px]">bookmark_star</span>
+                                        )}
+                                        {/* (2026-07-13) Tap qt-notepad-section-title to rename inline. Prev: static h4 */}
+                                        {isEditingThisSection ? (
+                                            <input
+                                                type="text"
+                                                autoFocus
+                                                value={editingSectionName}
+                                                onFocus={(e) => e.target.select()}
+                                                onChange={(e) => setEditingSectionName(e.target.value.slice(0, 40))}
+                                                onBlur={() => handleCommitSectionRename(sec.customSectionId)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') {
+                                                        e.preventDefault();
+                                                        handleCommitSectionRename(sec.customSectionId);
+                                                    } else if (e.key === 'Escape') {
+                                                        setEditingSectionId(null);
+                                                        setEditingSectionName('');
+                                                    }
+                                                }}
+                                                className="qt-notepad-section-rename-input bg-white/10 border border-primary/60 rounded px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider font-montserrat text-primary focus:outline-none w-44"
+                                                placeholder="SECTION NAME"
+                                            />
+                                        ) : (
+                                            <h4
+                                                onClick={sec.isCustomSection ? (e) => {
+                                                    e.stopPropagation();
+                                                    setEditingSectionId(sec.customSectionId);
+                                                    setEditingSectionName(sec.rawName || sec.shortLabel || sec.label);
+                                                } : undefined}
+                                                title={sec.isCustomSection ? "Tap to rename section" : undefined}
+                                                className={`qt-notepad-section-title text-[11px] font-bold uppercase tracking-wider font-montserrat ${sec.isPastDue ? 'text-red-400' : 'text-primary'} ${sec.isCustomSection ? 'cursor-pointer hover:text-amber-300 underline decoration-primary/30 decoration-dotted underline-offset-4 transition-colors' : ''}`}
+                                            >
+                                                {sec.shortLabel || sec.label}
+                                            </h4>
+                                        )}
                                         <div className="h-px flex-1 bg-white/5"></div>
+                                        {/* Custom section sort, quick-add & remove controls */}
+                                        {sec.isCustomSection && (
+                                            <div className="qt-notepad-section-actions flex items-center gap-0.5 opacity-80 group-hover/sec:opacity-100 transition-opacity">
+                                                {typeof onAddQuickTask === 'function' && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => { e.stopPropagation(); onAddQuickTask({ sectionId: sec.customSectionId }); }}
+                                                        className="w-5 h-5 rounded flex items-center justify-center text-white/40 hover:text-primary hover:bg-white/10 transition-colors"
+                                                        title="Add task to this section"
+                                                    >
+                                                        <span className="material-symbols-outlined text-[13px]">add</span>
+                                                    </button>
+                                                )}
+                                                {sec.customSectionIndex > 0 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => { e.stopPropagation(); handleMoveCustomSection(sec.customSectionIndex, -1); }}
+                                                        className="w-5 h-5 rounded flex items-center justify-center text-white/35 hover:text-cream-light hover:bg-white/10 transition-colors"
+                                                        title="Move section up"
+                                                    >
+                                                        <span className="material-symbols-outlined text-[13px]">keyboard_arrow_up</span>
+                                                    </button>
+                                                )}
+                                                {sec.customSectionIndex < sec.customSectionCount - 1 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => { e.stopPropagation(); handleMoveCustomSection(sec.customSectionIndex, 1); }}
+                                                        className="w-5 h-5 rounded flex items-center justify-center text-white/35 hover:text-cream-light hover:bg-white/10 transition-colors"
+                                                        title="Move section down"
+                                                    >
+                                                        <span className="material-symbols-outlined text-[13px]">keyboard_arrow_down</span>
+                                                    </button>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => { e.stopPropagation(); handleDeleteCustomSection(sec.customSectionId); }}
+                                                    className="w-5 h-5 rounded flex items-center justify-center text-white/30 hover:text-red-400 hover:bg-white/10 transition-colors"
+                                                    title="Remove section (keeps tasks)"
+                                                >
+                                                    <span className="material-symbols-outlined text-[12px]">close</span>
+                                                </button>
+                                            </div>
+                                        )}
                                         <span className="text-[9px] text-white/30 font-bold font-montserrat">({sec.items.length})</span>
                                     </div>
                                     <div className="qt-notepad-section-list space-y-1 pl-0.5">
-                                        {/* (2026-07-13) Swipeable notepad task item. Prev: static inline row */}
-                                        {/* (2026-09-22) Add fade-in animation for task items. Prev: no animation */}
-                                        {displayItems.map((task, idx) => {
+                                        {sec.isCustomSection && displayItems.length === 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => typeof onAddQuickTask === 'function' && onAddQuickTask({ sectionId: sec.customSectionId })}
+                                                className="qt-notepad-empty-section-cta w-full text-left py-1 px-2 rounded-lg text-[10px] font-montserrat text-white/25 hover:text-primary/80 hover:bg-white/[0.03] transition-colors flex items-center gap-1.5"
+                                            >
+                                                <span className="material-symbols-outlined text-[13px]">add_circle</span>
+                                                <span>Tap + or edit any task to place it here</span>
+                                            </button>
+                                        )}
+                                        {/* (2026-07-13) Remove 106-item animation delay storm. Prev: idx*30ms */}
+                                        {displayItems.map((task) => {
                                             const cleanTaskText = (task.text || '').trim().toLowerCase();
                                             const isDuplicate = cleanTaskText && (duplicateTextCounts.get(cleanTaskText) || 0) > 1;
                                             const isSelected = isSelectionMode && selectedTasks.includes(task.id);
                                             return (
-                                                <div 
-                                                    key={task.id}
-                                                    className="animate-in fade-in slide-in-from-top-2 duration-200"
-                                                    style={{ animationDelay: `${idx * 30}ms`, animationFillMode: 'backwards' }}
-                                                >
+                                                <div key={task.id}>
                                                 <QuickTaskNotepadItem
                                                     task={task}
                                                     secKey={sec.key}
@@ -7915,7 +8307,7 @@
                     )}
                 </div>
             );
-        };
+        });
 
         // (2026-07-13) Modal padding & comfortable scrolling layout. Prev: clipped bottom
         const ManageQuickTaskCategoriesModal = ({ categories, quickTasks, onClose, onDeleteCategory, onAddCategory, onReorderCategories, onRenameCategory, visibleSections = {}, onToggleVisibleSection, showToast }) => {
@@ -14462,6 +14854,38 @@
                                             Send Test
                                         </button>
                                     </div>
+                                    {/* (2026-07-13) Native Android Home Widget customize & pin row. Prev: none */}
+                                    {window.FaioraNativeAlarmBridge?.openWidgetConfig && (
+                                        <div id="faiora_widget_settings_row" className="flex items-center justify-between p-3 bg-white/[0.03] rounded-xl border border-white/5 gap-2">
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                <span className="material-symbols-outlined text-primary text-base">widgets</span>
+                                                <div className="min-w-0">
+                                                    <p className="text-xs font-bold text-cream-light">Home Screen Quick-Add Widget</p>
+                                                    <p className="text-[10px] text-cream-light/50">Customize theme, transparency, shortcuts & add to home</p>
+                                                </div>
+                                            </div>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                {window.FaioraNativeAlarmBridge?.pinWidget && (
+                                                    <button
+                                                        id="faiora_btn_pin_widget"
+                                                        type="button"
+                                                        onClick={() => window.FaioraNativeAlarmBridge.pinWidget()}
+                                                        className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-cream-light text-[10px] font-bold uppercase tracking-wider transition-all"
+                                                    >
+                                                        Add
+                                                    </button>
+                                                )}
+                                                <button
+                                                    id="faiora_btn_customize_widget"
+                                                    type="button"
+                                                    onClick={() => window.FaioraNativeAlarmBridge.openWidgetConfig()}
+                                                    className="px-2.5 py-1.5 rounded-lg bg-primary/20 hover:bg-primary/30 border border-primary/40 text-primary text-[10px] font-bold uppercase tracking-wider transition-all"
+                                                >
+                                                    Customize
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                             
@@ -15226,7 +15650,8 @@
         // (2026-07-13) Support quickTasks prop in QuickTaskModal. Prev: no quickTasks
         // (2026-08-24) Support prefillCategory to auto-set category from filter. Prev: none
         // (2026-07-13) Support settingsData in QuickTaskModal. Prev: none
-        const QuickTaskModal = ({ onClose, onAdd, onDelete = null, initialData = null, showToast, prefillDate = null, prefillCategory = null, quickTasks = [], settingsData = null }) => {
+        // (2026-07-13) Support prefillSection for custom notepad sections. Prev: date/cat only
+        const QuickTaskModal = ({ onClose, onAdd, onDelete = null, initialData = null, showToast, prefillDate = null, prefillCategory = null, prefillSection = null, quickTasks = [], settingsData = null }) => {
             const getTomorrow = () => {
                 const d = new Date();
                 d.setDate(d.getDate() + 1);
@@ -15594,8 +16019,10 @@
             const [showReminders, setShowReminders] = useState(false);
 
             const [text, setText] = useState((initialData && initialData.text) || '');
-            // (2026-09-22) Add pinned state for recurring daily tasks. Prev: none
+            // (2026-07-13) Add custom notepad section assignment state. Prev: pinned only
             const [pinned, setPinned] = useState(() => !!(initialData && initialData.pinned));
+            const [notepadSectionId, setNotepadSectionId] = useState(() => (initialData && initialData.notepadSectionId) || prefillSection || '');
+            const [availableNotepadSections, setAvailableNotepadSections] = useState(() => loadCustomNotepadSections());
             // (2026-07-13) Default new quick task deadline to Later. Prev: empty string
             // (2026-09-22) Don't set default date/time for pinned tasks. Prev: always set
             const [dueDate, setDueDate] = useState((initialData && initialData.dueDate !== undefined) ? initialData.dueDate : (prefillDate || (pinned ? '' : initialLater.date)));
@@ -15906,7 +16333,8 @@
                     progress: initialData.progress !== undefined ? initialData.progress : (initialData.completed ? 100 : 0),
                     reminders: initReminders,
                     historyCount: Array.isArray(initialData.progressHistory) ? initialData.progressHistory.length : 0,
-                    pinned: initialData.pinned || false
+                    pinned: initialData.pinned || false,
+                    notepadSectionId: initialData.notepadSectionId || ''
                 };
             }
 
@@ -15920,6 +16348,7 @@
                 if (newLogNote.trim().length > 0) return true;
                 if (progressHistory.length !== snap.historyCount) return true;
                 if (Boolean(pinned) !== Boolean(snap.pinned)) return true;
+                if ((notepadSectionId || '') !== snap.notepadSectionId) return true;
                 
                 const currentCats = [...categories].sort();
                 if (currentCats.length !== snap.categories.length) return true;
@@ -15958,17 +16387,20 @@
                             timestamp: Date.now()
                         });
                     }
-                    // (2026-07-13) Ensure 100% completion log in history. Prev: missing 100%
-                    if (progress === 100 && !finalHistory.some(h => Number(h.percentage) === 100)) {
+                    // (2026-07-13) Append 100% log with date/time without resetting prior logs. Prev: single 100%
+                    const nowLogMs = Date.now();
+                    const newest = finalHistory[0];
+                    const recentlyLogged100 = newest && Number(newest.percentage) === 100 && (nowLogMs - (newest.timestamp || 0) < 5000);
+                    if (progress === 100 && !recentlyLogged100 && (!initialData?.completed || Number(initialData?.progress) < 100 || !finalHistory.some(h => Number(h.percentage) === 100))) {
                         finalHistory.unshift({
-                            id: 'log_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                            id: 'log_' + nowLogMs + '_' + Math.random().toString(36).slice(2, 6),
                             percentage: 100,
                             note: 'Completed',
-                            timestamp: Date.now()
+                            timestamp: nowLogMs
                         });
                     }
                     const taskName = formatTaskText(text.trim());
-                    onAdd(taskName, dueDate, dueTime, categories, progress, finalHistory, reminders, pinned);
+                    onAdd(taskName, dueDate, dueTime, categories, progress, finalHistory, reminders, pinned, notepadSectionId || null);
                     if (showToast) {
                         showToast(initialData ? `Task "${taskName}" updated!` : "Quick task added!", null, initialData?.id ? `task-${initialData.id}` : null);
                     }
@@ -16246,7 +16678,7 @@
                                                             });
                                                         }
                                                         const taskName = formatTaskText(text.trim()) || initialData.text;
-                                                        onAdd(taskName, tgt.date, tgt.time, categories, progress, finalHistory, reminders, pinned);
+                                                        onAdd(taskName, tgt.date, tgt.time, categories, progress, finalHistory, reminders, pinned, notepadSectionId || null);
                                                         // (2026-07-13) Named toast on preset update. Prev: Task updated!
                                                         if (showToast) showToast(`Task "${taskName}" updated!`, null, initialData?.id ? `task-${initialData.id}` : null);
                                                         setIsClosing(true);
@@ -16344,18 +16776,20 @@
                                     >
                                         In Progress
                                     </button>
-                                    {/* (2026-07-13) Set 100% & auto-add log. Prev: setProgress(100) */}
+                                    {/* (2026-07-13) Append timestamped 100% log without resetting history. Prev: skipped if prior 100% */}
                                     <button
                                         type="button"
                                         onClick={() => {
                                             setProgress(100);
+                                            const nowMs = Date.now();
                                             setProgressHistory(prev => {
-                                                if (prev.some(h => Number(h.percentage) === 100)) return prev;
+                                                const top = prev[0];
+                                                if (top && Number(top.percentage) === 100 && (nowMs - (top.timestamp || 0) < 5000)) return prev;
                                                 return [{
-                                                    id: 'log_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                                                    id: 'log_' + nowMs + '_' + Math.random().toString(36).slice(2, 6),
                                                     percentage: 100,
                                                     note: 'Completed',
-                                                    timestamp: Date.now()
+                                                    timestamp: nowMs
                                                 }, ...prev];
                                             });
                                         }}
@@ -16468,12 +16902,16 @@
                                                         <span className="text-[9px] font-black text-primary bg-primary/15 border border-primary/25 px-1.5 py-0.5 rounded leading-none shrink-0 font-montserrat">
                                                             {item.percentage}%
                                                         </span>
-                                                        <span className="text-[8.5px] font-medium text-white/40 font-montserrat truncate">
+                                                        {/* (2026-07-13) Include full date & time on progress logs. Prev: omitted year */}
+                                                        <span className="text-[8.5px] font-medium text-white/45 font-montserrat truncate">
                                                             {(() => {
                                                                 if (!item.timestamp) return '';
                                                                 const d = new Date(item.timestamp);
                                                                 if (isNaN(d.getTime())) return '';
-                                                                return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' · ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                                                                const sameYear = d.getFullYear() === new Date().getFullYear();
+                                                                const dateStr = d.toLocaleDateString([], sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+                                                                const timeStr = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+                                                                return `${dateStr} · ${timeStr}`;
                                                             })()}
                                                         </span>
                                                     </div>
@@ -16495,6 +16933,47 @@
                                     </div>
                                 )}
                             </div>
+
+                            {/* (2026-07-13) Select custom Notepad section below Pinned. Prev: none */}
+                            {availableNotepadSections.length > 0 && !pinned && (
+                                <div className="qt-modal-section-picker space-y-1.5">
+                                    <div className="flex items-center justify-between px-1">
+                                        <label className="text-[9px] font-bold text-cream-light/40 uppercase tracking-[0.2em] font-montserrat">Notepad Section</label>
+                                        {notepadSectionId && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setNotepadSectionId('')}
+                                                className="text-[9px] text-white/40 hover:text-red-400 font-montserrat font-bold"
+                                            >
+                                                Default
+                                            </button>
+                                        )}
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => setNotepadSectionId('')}
+                                            className={`h-6 px-2.5 rounded-full text-[9.5px] font-bold font-montserrat uppercase tracking-[0.1em] transition-all flex items-center justify-center ${!notepadSectionId ? 'bg-white/15 text-cream-light border border-white/25' : 'bg-white/[0.04] hover:bg-white/[0.08] text-cream-light/50 border border-white/[0.08]'}`}
+                                        >
+                                            By Date
+                                        </button>
+                                        {availableNotepadSections.map(sec => {
+                                            const active = notepadSectionId === sec.id;
+                                            return (
+                                                <button
+                                                    key={sec.id}
+                                                    type="button"
+                                                    onClick={() => setNotepadSectionId(active ? '' : sec.id)}
+                                                    className={`h-6 px-2.5 rounded-full text-[9.5px] font-bold font-montserrat uppercase tracking-[0.1em] transition-all flex items-center gap-1 ${active ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40' : 'bg-white/[0.04] hover:bg-white/[0.08] text-cream-light/60 hover:text-cream-light border border-white/[0.08]'}`}
+                                                >
+                                                    <span className="material-symbols-outlined text-[11px]">bookmark_star</span>
+                                                    <span>{sec.name}</span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
 
                             <div className="space-y-1.5">
                                 <div className="flex items-center justify-between px-1">
@@ -17228,9 +17707,20 @@
 
             const [isTimerDone, setIsTimerDone] = useState(false);
             const [activeCollection, setActiveCollection] = useState(() => localStorage.getItem('faiora_active_collection') || 'tasks');
-            // (2026-07-13) Set probing false if offline for immediate boot. Prev: true
+            // (2026-07-13) Skip blocking probe on warm boot cache for fast open. Prev: always true
             const [isOffline, setIsOffline] = useState(() => typeof navigator !== 'undefined' ? !navigator.onLine : false);
-            const [isProbing, setIsProbing] = useState(() => (typeof navigator !== 'undefined' && !navigator.onLine ? false : true));
+            const [isProbing, setIsProbing] = useState(() => {
+                if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
+                try {
+                    const cachedColl = localStorage.getItem('faiora_active_collection');
+                    const cachedUser = JSON.parse(localStorage.getItem('faiora_cached_user') || 'null');
+                    const uid = cachedUser?.uid || localStorage.getItem('faiora_last_uid') || '';
+                    if (cachedColl && uid && (localStorage.getItem('faiora_quick_tasks_' + uid) || localStorage.getItem('faiora_notes_' + uid))) {
+                        return false;
+                    }
+                } catch {}
+                return true;
+            });
             const [isFirstSyncDone, setIsFirstSyncDone] = useState(() => {
                 try {
                     const cachedUser = JSON.parse(localStorage.getItem('faiora_cached_user') || 'null');
@@ -17295,11 +17785,27 @@
             const [editingQuickTask, setEditingQuickTask] = useState(null);
             const [prefillDate, setPrefillDate] = useState(null);
             const [prefillCategory, setPrefillCategory] = useState(null);
+            const [prefillSection, setPrefillSection] = useState(null);
             const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
             const [sharedNotes, setSharedNotes] = useState([]);
             const [publicNote, setPublicNote] = useState(null);
-            const [profileData, setProfileData] = useState({});
-            const [settingsData, setSettingsData] = useState({});
+            // (2026-07-13) Hydrate profile & settings from cache for instant boot. Prev: empty {}
+            const [profileData, setProfileData] = useState(() => {
+                try {
+                    const cachedUser = JSON.parse(localStorage.getItem('faiora_cached_user') || 'null');
+                    const uid = cachedUser?.uid || localStorage.getItem('faiora_last_uid') || '';
+                    const saved = uid ? localStorage.getItem('faiora_profile_' + uid) : null;
+                    return saved ? JSON.parse(saved) : {};
+                } catch { return {}; }
+            });
+            const [settingsData, setSettingsData] = useState(() => {
+                try {
+                    const cachedUser = JSON.parse(localStorage.getItem('faiora_cached_user') || 'null');
+                    const uid = cachedUser?.uid || localStorage.getItem('faiora_last_uid') || '';
+                    const saved = uid ? localStorage.getItem('faiora_settings_' + uid) : null;
+                    return saved ? JSON.parse(saved) : {};
+                } catch { return {}; }
+            });
             // (2026-07-13) Responsive background video selection for mobile vs desktop/tablet. Prev: single file
             const [videoSrc, setVideoSrc] = useState(null);
 
@@ -17485,14 +17991,19 @@
                                 // Progress: take maximum
                                 merged.progress = Math.max(localItem.progress || 0, servItem.progress || 0);
 
-                                // Progress history: merge arrays
+                                // (2026-07-13) Merge progressHistory newest-first & preserve section. Prev: ascending
                                 const localHistory = Array.isArray(localItem.progressHistory) ? localItem.progressHistory : [];
                                 const serverHistory = Array.isArray(servItem.progressHistory) ? servItem.progressHistory : [];
                                 const historyMap = {};
                                 [...serverHistory, ...localHistory].forEach(h => {
-                                    if (h.timestamp) historyMap[h.timestamp] = h;
+                                    if (!h) return;
+                                    const key = h.id || `${h.timestamp || 0}_${h.percentage || 0}_${h.note || ''}`;
+                                    historyMap[key] = h;
                                 });
-                                merged.progressHistory = Object.values(historyMap).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+                                merged.progressHistory = Object.values(historyMap).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+                                if (localTS >= serverTS && localItem.notepadSectionId !== undefined) {
+                                    merged.notepadSectionId = localItem.notepadSectionId;
+                                }
 
                                 // Categories: merge unique values
                                 const localCats = Array.isArray(localItem.categories) ? localItem.categories : [];
@@ -18263,6 +18774,10 @@
                     setNoteSections(fetchedSections);
                     setProfileData(data.profile || {});
                     setSettingsData(data.settings || {});
+                    try {
+                        localStorage.setItem('faiora_profile_' + uid, JSON.stringify(data.profile || {}));
+                        localStorage.setItem('faiora_settings_' + uid, JSON.stringify(data.settings || {}));
+                    } catch {}
                     setCloudFieldsCount(Object.keys(data).length);
                     setGamification(nextGamification);
                     scheduleCacheWrite('faiora_notes_' + uid, fetchedNotes, 'notes cache');
@@ -18303,6 +18818,17 @@
                         try {
                             localStorage.setItem('faiora_qt_visible_sections', JSON.stringify(cloudVisibleSections));
                             window.dispatchEvent(new Event('faiora_qt_visible_sections_updated'));
+                        } catch (e) {}
+                    }
+
+                    // (2026-07-13) Hydrate custom notepad sections from Firestore. Prev: local-only
+                    const cloudCustomSections = Array.isArray(data.quickTaskCustomSections)
+                        ? data.quickTaskCustomSections
+                        : (Array.isArray(data.settings?.quickTaskCustomSections) ? data.settings.quickTaskCustomSections : null);
+                    if (cloudCustomSections && cloudCustomSections.length > 0) {
+                        try {
+                            localStorage.setItem('faiora_qt_custom_sections', JSON.stringify(cloudCustomSections));
+                            window.dispatchEvent(new Event('faiora_qt_custom_sections_updated'));
                         } catch (e) {}
                     }
                 }
@@ -18445,9 +18971,10 @@
 
             // Notification Catch-up Logic
             useEffect(() => {
+                // (2026-07-13) Pass live tasks to skip completed missed notifs. Prev: no args
                 const triggerCheck = () => {
                     if (FaioraNotifications.isSwReady()) {
-                        FaioraNotifications.checkMissedNotifications();
+                        FaioraNotifications.checkMissedNotifications(quickTasksRef.current);
                     }
                 };
 
@@ -18845,11 +19372,14 @@
                     const localQuickTaskTrash = normalizeQuickTasks(JSON.parse(localStorage.getItem(qtTrashKey) || '[]'));
                     setTrashQuickTasks(localQuickTaskTrash);
                     trashQuickTasksRef.current = localQuickTaskTrash;
-                    FaioraNotifications.rescheduleAll(localQT);
                     const localAlarms = JSON.parse(localStorage.getItem(alarmKey) || '[]');
                     setAlarms(localAlarms);
                     alarmsRef.current = localAlarms;
-                    rescheduleAlarms(localAlarms);
+                    // (2026-07-13) Defer boot alarm/notif rescheduling for faster open. Prev: sync
+                    setTimeout(() => {
+                        try { FaioraNotifications.rescheduleAll(localQT); } catch {}
+                        try { rescheduleAlarms(localAlarms); } catch {}
+                    }, 250);
                     coldBootNeedsUnifiedHydrationRef.current = !(localData.length > 0 || localQT.length > 0 || localNoteTrash.length > 0 || localQuickTaskTrash.length > 0);
                     
                     // FIX 2026-04-17: OPTIMISTIC SYNC - If we have local notes/tasks, hide skeletons immediately [Performance Optimization]
@@ -19864,9 +20394,8 @@
                 };
             }, [user, createDailyBackup]);
 
-            // (2026-07-13) Default 24h reminder false for new quick tasks. Prev: true
-            // (2026-09-22) Add pinned parameter for recurring daily tasks. Prev: none
-            const handleAddQuickTask = useCallback((text, dueDate = '', dueTime = '', categories = [], progress = 0, progressHistory = [], reminders = { '24h': false, '1h': true, 'due': true }, pinned = false) => {
+            // (2026-07-13) Support notepadSectionId & customId for bg sync. Prev: pinned only
+            const handleAddQuickTask = useCallback((text, dueDate = '', dueTime = '', categories = [], progress = 0, progressHistory = [], reminders = { '24h': false, '1h': true, 'due': true }, pinned = false, notepadSectionId = null, customId = null) => {
                 if (dueDate) {
                     FaioraNotifications.requestPermission().catch(() => {});
                 }
@@ -19886,7 +20415,7 @@
                 const now = Date.now();
                 const isDone = progress === 100;
                 const newTasks = chunks.map((line, idx) => ({
-                    id: 'qt_' + (now + idx) + '_' + Math.random().toString(36).slice(2, 7),
+                    id: (idx === 0 && customId) ? String(customId) : ('qt_' + (now + idx) + '_' + Math.random().toString(36).slice(2, 7)),
                     text: line,
                     dueDate,
                     dueTime,
@@ -19897,17 +20426,21 @@
                     progressHistory: Array.isArray(progressHistory) ? progressHistory : [],
                     reminders: reminders || { '24h': false, '1h': true, 'due': true },
                     pinned: pinned || false,
+                    notepadSectionId: pinned ? null : (notepadSectionId || null),
                     completed: isDone,
                     completedAt: isDone ? now : null,
-                    createdAt: now + idx
+                    createdAt: now + idx,
+                    updatedAt: now + idx
                 }));
-                const updated = [...newTasks, ...quickTasksRef.current];
+                const existingIds = new Set((quickTasksRef.current || []).map(t => String(t.id)));
+                const dedupedNew = newTasks.filter(t => !existingIds.has(String(t.id)));
+                if (!dedupedNew.length) return;
+                const updated = [...dedupedNew, ...quickTasksRef.current];
                 handleUpdateQuickTasks(updated);
             }, [handleUpdateQuickTasks]);
 
-            // (2026-07-13) Support reminder toggles in task update. Prev: history only
-            // (2026-09-22) Add pinned parameter for recurring daily tasks. Prev: none
-            const handleUpdateQuickTask = (id, text, dueDate, dueTime, categories = [], progress = undefined, progressHistory = undefined, reminders = undefined, pinned = undefined) => {
+            // (2026-07-13) Support notepadSectionId & native completed bridge. Prev: no bridge call
+            const handleUpdateQuickTask = (id, text, dueDate, dueTime, categories = [], progress = undefined, progressHistory = undefined, reminders = undefined, pinned = undefined, notepadSectionId = undefined) => {
                 if (dueDate) {
                     FaioraNotifications.requestPermission().catch(() => {});
                 }
@@ -19918,15 +20451,17 @@
                 }
                 const cats = Array.isArray(categories) ? categories.map(c => c.trim()).filter(Boolean) : (categories ? [String(categories).trim()] : []);
 
-                const targetIndex = quickTasks.findIndex(t => t.id === id);
+                const currentList = quickTasksRef.current || quickTasks || [];
+                const targetIndex = currentList.findIndex(t => String(t.id) === String(id));
                 if (targetIndex > -1) {
-                    const updated = [...quickTasks];
+                    const updated = [...currentList];
                     const original = updated[targetIndex];
                     const taskProg = progress !== undefined ? progress : (original.progress !== undefined ? original.progress : (original.completed ? 100 : 0));
-                    const isDone = progress !== undefined ? progress === 100 : original.completed;
+                    const isDone = progress !== undefined ? Number(progress) >= 100 : !!original.completed;
                     const lastProg = (taskProg > 0 && taskProg < 100) ? taskProg : (original.lastProgress ?? null);
-                    const taskHistory = progressHistory !== undefined ? progressHistory : (original.progressHistory || []);
-                    // (2026-07-13) Format task name on update. Prev: raw unformatted text
+                    const taskHistory = progressHistory !== undefined ? progressHistory : (Array.isArray(original.progressHistory) ? original.progressHistory : []);
+                    const nextPinned = pinned !== undefined ? pinned : (original.pinned || false);
+                    const nextSectionId = nextPinned ? null : (notepadSectionId !== undefined ? (notepadSectionId || null) : (original.notepadSectionId || null));
                     const updatedTask = {
                         ...original,
                         text: formatTaskText(text),
@@ -19937,8 +20472,9 @@
                         category: cats[0] || '',
                         progress: taskProg,
                         progressHistory: taskHistory,
-                        reminders: reminders !== undefined ? reminders : (original.reminders || { '24h': true, '1h': true, 'due': true }),
-                        pinned: pinned !== undefined ? pinned : (original.pinned || false),
+                        reminders: reminders !== undefined ? reminders : (original.reminders || { '24h': false, '1h': true, 'due': true }),
+                        pinned: nextPinned,
+                        notepadSectionId: nextSectionId,
                         lastProgress: lastProg ?? null,
                         completed: isDone,
                         completedAt: isDone && !original.completed ? Date.now() : (isDone ? original.completedAt : null),
@@ -19946,7 +20482,9 @@
                     };
                     updated[targetIndex] = updatedTask;
                     
-                    // FIX 2026-10-04: Immediately cancel and reschedule notifications to prevent outdated notifications
+                    if (window.FaioraNativeAlarmBridge?.markTaskCompleted) {
+                        window.FaioraNativeAlarmBridge.markTaskCompleted(String(id), isDone);
+                    }
                     FaioraNotifications.cancelForTask(id);
                     if (!isDone && dueDate) {
                         setTimeout(() => {
@@ -20131,26 +20669,29 @@
                     const nextCompleted = !original.completed;
                     let nextProgress;
                     let nextLastProgress = original.lastProgress;
-                    let nextProgressHistory = Array.isArray(original.progressHistory) ? [...original.progressHistory] : [];
+                    // (2026-07-13) Preserve full timestamped progressHistory on complete. Prev: filtered out
+                    const originalHistory = Array.isArray(original.progressHistory) ? [...original.progressHistory] : [];
+                    let nextProgressHistory = [...originalHistory];
                     if (nextCompleted) {
                         if (original.progress > 0 && original.progress < 100) {
                             nextLastProgress = original.progress;
                         }
                         nextProgress = 100;
-                        // (2026-07-13) Record 100% log on task completion toggle. Prev: none
-                        if (!nextProgressHistory.some(h => Number(h.percentage) === 100)) {
+                        const nowMs = Date.now();
+                        const topEntry = nextProgressHistory[0];
+                        const isRecentDup = topEntry && Number(topEntry.percentage) === 100 && (nowMs - (topEntry.timestamp || 0) < 5000);
+                        if (!isRecentDup) {
                             nextProgressHistory.unshift({
-                                id: 'log_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                                id: 'log_' + nowMs + '_' + Math.random().toString(36).slice(2, 6),
                                 percentage: 100,
                                 note: 'Completed',
-                                timestamp: Date.now()
+                                timestamp: nowMs
                             });
                         }
                     } else {
                         nextProgress = (original.lastProgress !== undefined && original.lastProgress > 0 && original.lastProgress < 100)
                             ? original.lastProgress
                             : ((original.progress > 0 && original.progress < 100) ? original.progress : 0);
-                        nextProgressHistory = nextProgressHistory.filter(h => !(Number(h.percentage) === 100 && h.note === 'Completed'));
                     }
                     const updatedTask = {
                         ...original,
@@ -20158,7 +20699,8 @@
                         progress: nextProgress ?? (nextCompleted ? 100 : 0),
                         progressHistory: nextProgressHistory,
                         lastProgress: nextLastProgress ?? null,
-                        completedAt: nextCompleted ? Date.now() : null
+                        completedAt: nextCompleted ? Date.now() : null,
+                        updatedAt: Date.now()
                     };
                     updated[targetIndex] = updatedTask;
                     
@@ -20192,7 +20734,8 @@
                                         completed: false, 
                                         completedAt: null,
                                         progress: originalProgress,
-                                        lastProgress: originalLastProgress
+                                        lastProgress: originalLastProgress,
+                                        progressHistory: originalHistory
                                     };
                                     handleUpdateQuickTasks(reverted);
                                     syncQuickTaskToNotes(id, false);
@@ -20297,22 +20840,33 @@
                                 onSnoozeAction({ detail: { taskId: item.taskId } });
                             } else if (item.action === 'tomorrow') {
                                 onTomorrowAction({ detail: { taskId: item.taskId } });
-                            // (2026-07-13) Add typed notif task as Later. Prev: no add action
+                            // (2026-07-13) Dedupe bg-synced & widget tasks with full fields. Prev: Later only
                             } else if (item.action === 'add_new' && item.text) {
-                                // Mirror QuickTaskModal Later timing
-                                const nowL = new Date();
-                                const hL = nowL.getHours(), mL = nowL.getMinutes();
-                                let laterSlot = { date: getTomorrow(), time: '10:00' };
-                                if (!(hL >= 22 || (hL === 0 && mL > 30) || (hL > 0 && hL < 6))) {
-                                    const isNight1h = (hL >= 20 && hL < 22) || (hL === 0 && mL <= 30);
-                                    const ld = new Date(nowL.getTime() + (isNight1h ? 1 : 4) * 3600000);
-                                    ld.setMinutes(Math.round(ld.getMinutes() / 10) * 10, 0, 0);
-                                    if (formatDateLocal(ld) === formatDateLocal(nowL) && ld.getHours() < 22) {
-                                        laterSlot = { date: formatDateLocal(nowL), time: `${String(ld.getHours()).padStart(2, '0')}:${String(ld.getMinutes()).padStart(2, '0')}` };
+                                const alreadyExists = (quickTasksRef.current || []).some(t => String(t.id) === String(item.taskId));
+                                if (alreadyExists) return;
+                                let dueDate = item.dueDate !== undefined ? String(item.dueDate || '') : null;
+                                let dueTime = item.dueTime !== undefined ? String(item.dueTime || '') : null;
+                                if (dueDate === null) {
+                                    const nowL = new Date();
+                                    const hL = nowL.getHours(), mL = nowL.getMinutes();
+                                    let laterSlot = { date: getTomorrow(), time: '10:00' };
+                                    if (!(hL >= 22 || (hL === 0 && mL > 30) || (hL > 0 && hL < 6))) {
+                                        const isNight1h = (hL >= 20 && hL < 22) || (hL === 0 && mL <= 30);
+                                        const ld = new Date(nowL.getTime() + (isNight1h ? 1 : 4) * 3600000);
+                                        ld.setMinutes(Math.round(ld.getMinutes() / 10) * 10, 0, 0);
+                                        if (formatDateLocal(ld) === formatDateLocal(nowL) && ld.getHours() < 22) {
+                                            laterSlot = { date: formatDateLocal(nowL), time: `${String(ld.getHours()).padStart(2, '0')}:${String(ld.getMinutes()).padStart(2, '0')}` };
+                                        }
                                     }
+                                    dueDate = laterSlot.date;
+                                    dueTime = laterSlot.time;
                                 }
-                                handleAddQuickTask(String(item.text).trim(), laterSlot.date, laterSlot.time);
-                                showToast('Task added for Later');
+                                const cats = Array.isArray(item.categories) ? item.categories : [];
+                                const rems = (item.reminders && typeof item.reminders === 'object') ? item.reminders : { '24h': false, '1h': true, 'due': true };
+                                const isPinned = !!item.pinned;
+                                const secId = item.notepadSectionId || null;
+                                handleAddQuickTask(String(item.text).trim(), dueDate, dueTime || '', cats, 0, [], rems, isPinned, secId, item.taskId);
+                                if (!item.syncedToCloud) showToast('Task added');
                             }
                         });
                     } catch (err) {
@@ -20402,9 +20956,53 @@
                 }
             }, []);
 
-            const handleOpenQuickTaskModal = useCallback((date = null, prefillCategory = null) => {
+            // (2026-07-13) Sync Firebase auth & metadata to native for bg/widget writes. Prev: none
+            useEffect(() => {
+                const bridge = window.FaioraNativeAlarmBridge;
+                if (!bridge?.syncAuthContext) return;
+                const pushContext = async () => {
+                    try {
+                        const cu = auth.currentUser;
+                        const uid = cu?.uid || user?.uid || '';
+                        if (!uid) return;
+                        const coll = quickTasksCollection || activeCollection || 'tasks';
+                        const idToken = cu ? await cu.getIdToken(false).catch(() => '') : '';
+                        const refreshToken = cu?.refreshToken || '';
+                        const cats = (() => {
+                            try { return localStorage.getItem('faiora_qt_categories') || '[]'; } catch { return '[]'; }
+                        })();
+                        const secs = (() => {
+                            try { return localStorage.getItem('faiora_qt_custom_sections') || '[]'; } catch { return '[]'; }
+                        })();
+                        bridge.syncAuthContext(
+                            String(uid),
+                            String(coll),
+                            String(idToken || ''),
+                            String(refreshToken || ''),
+                            String(firebaseConfig?.apiKey || ''),
+                            String(firebaseConfig?.projectId || 'faiora-24f4a'),
+                            cats,
+                            secs
+                        );
+                    } catch (e) {}
+                };
+                pushContext();
+                const onMetaUpdate = () => pushContext();
+                window.addEventListener('faiora_qt_categories_updated', onMetaUpdate);
+                window.addEventListener('faiora_qt_custom_sections_updated', onMetaUpdate);
+                const refreshTimer = setInterval(pushContext, 40 * 60 * 1000);
+                return () => {
+                    window.removeEventListener('faiora_qt_categories_updated', onMetaUpdate);
+                    window.removeEventListener('faiora_qt_custom_sections_updated', onMetaUpdate);
+                    clearInterval(refreshTimer);
+                };
+            }, [user?.uid, activeCollection, quickTasksCollection]);
+
+            // (2026-07-13) Accept sectionId prefill for custom notepad sections. Prev: date/cat only
+            const handleOpenQuickTaskModal = useCallback((date = null, prefillCat = null, sectionId = null) => {
                 setPrefillDate(date);
-                setPrefillCategory(prefillCategory);
+                setPrefillCategory(prefillCat);
+                setPrefillSection(sectionId);
                 setEditingQuickTask(null);
                 setIsQuickTaskModalOpen(true);
             }, []);
@@ -20413,6 +21011,7 @@
                 setIsQuickTaskModalOpen(false);
                 setPrefillDate(null);
                 setPrefillCategory(null);
+                setPrefillSection(null);
                 if (window.history.state && (window.history.state.modal === 'quickTask' || window.history.state.modal === 'quicktask')) {
                     closingViaCode.current = true;
                     window.history.back();
@@ -21125,11 +21724,11 @@
                             onTransitionStart={() => setIsTransitioning(true)}
                             onTransitionEnd={() => setIsTransitioning(false)}
                         >
-                        {/* (2026-07-13) Pass category to quick task modal. Prev: ignored category */}
-                        <Route path="/" element={<DashboardPage user={user} notes={notes} quickTasks={quickTasks} alarms={alarms} onOpenCreator={handleOpenCreator} onEditNote={handleRequestEditNote} onReorderPriorityNote={handleReorderPriorityNote} onToggleQuickTask={handleToggleQuickTask} onAddQuickTaskClick={(cat) => { handleOpenQuickTaskModal(null, typeof cat === 'string' ? cat : null); }} onDeleteQuickTask={handleDeleteQuickTask} onUpdateQuickTask={handleUpdateQuickTask} onUpdateQuickTasks={handleUpdateQuickTasks} onEditQuickTask={handleOpenQuickTaskEditor} editingQuickTask={editingQuickTask} setEditingQuickTask={setEditingQuickTask} isQuickTaskModalOpen={isQuickTaskModalOpen} setIsQuickTaskModalOpen={setIsQuickTaskModalOpen} onRemoveReminder={handleRemoveReminder} isProbing={isProbing} isFirstSyncDone={isFirstSyncDone} pomodoroTime={pomodoroTime} isPomodoroActive={isPomodoroActive} setIsPomodoroActive={setIsPomodoroActive} showToast={showToast} onUpdateNote={handleUpdateNoteLocal} activeCollection={activeCollection} />} />
+                        {/* (2026-07-13) Forward sectionId prefill to quick task modal. Prev: cat only */}
+                        <Route path="/" element={<DashboardPage user={user} notes={notes} quickTasks={quickTasks} alarms={alarms} onOpenCreator={handleOpenCreator} onEditNote={handleRequestEditNote} onReorderPriorityNote={handleReorderPriorityNote} onToggleQuickTask={handleToggleQuickTask} onAddQuickTaskClick={(arg) => { if (arg && typeof arg === 'object' && arg.sectionId) handleOpenQuickTaskModal(null, null, arg.sectionId); else handleOpenQuickTaskModal(null, typeof arg === 'string' ? arg : null, null); }} onDeleteQuickTask={handleDeleteQuickTask} onUpdateQuickTask={handleUpdateQuickTask} onUpdateQuickTasks={handleUpdateQuickTasks} onEditQuickTask={handleOpenQuickTaskEditor} editingQuickTask={editingQuickTask} setEditingQuickTask={setEditingQuickTask} isQuickTaskModalOpen={isQuickTaskModalOpen} setIsQuickTaskModalOpen={setIsQuickTaskModalOpen} onRemoveReminder={handleRemoveReminder} isProbing={isProbing} isFirstSyncDone={isFirstSyncDone} pomodoroTime={pomodoroTime} isPomodoroActive={isPomodoroActive} setIsPomodoroActive={setIsPomodoroActive} showToast={showToast} onUpdateNote={handleUpdateNoteLocal} activeCollection={activeCollection} />} />
                         <Route path="/notes" element={<NotesPage user={user} notes={notes} onOpenCreator={handleOpenCreator} onEditNote={handleRequestEditNote} noteSections={noteSections} onAddSection={handleAddSection} onDeleteSection={handleDeleteSection} onMoveNote={handleMoveNoteToSection} onReorderNote={handleReorderNote} onRemoveReminder={handleRemoveReminder} onBulkUpdate={handleBulkUpdate} onBulkDelete={handleBulkDelete} isProbing={isProbing} isFirstSyncDone={isFirstSyncDone} pomodoroTime={pomodoroTime} isPomodoroActive={isPomodoroActive} />} />
-                        {/* (2026-07-13) Pass onUpdateQuickTask to QuickTasksPage. Prev: missing */}
-                        <Route path="/quick-tasks" element={<QuickTasksPage user={user} quickTasks={quickTasks} onOpenCreator={handleOpenCreator} onToggleQuickTask={handleToggleQuickTask} onAddQuickTaskClick={() => { handleOpenQuickTaskModal(); }} onDeleteQuickTask={handleDeleteQuickTask} onUpdateQuickTasks={handleUpdateQuickTasks} onUpdateQuickTask={handleUpdateQuickTask} onEditQuickTask={handleOpenQuickTaskEditor} isProbing={isProbing} isFirstSyncDone={isFirstSyncDone} pomodoroTime={pomodoroTime} isPomodoroActive={isPomodoroActive} showToast={showToast} notes={notes} onUpdateNote={handleUpdateNoteLocal} activeCollection={activeCollection} />} />
+                        {/* (2026-07-13) Forward sectionId prefill in QuickTasksPage. Prev: no args */}
+                        <Route path="/quick-tasks" element={<QuickTasksPage user={user} quickTasks={quickTasks} onOpenCreator={handleOpenCreator} onToggleQuickTask={handleToggleQuickTask} onAddQuickTaskClick={(arg) => { if (arg && typeof arg === 'object' && arg.sectionId) handleOpenQuickTaskModal(null, null, arg.sectionId); else handleOpenQuickTaskModal(); }} onDeleteQuickTask={handleDeleteQuickTask} onUpdateQuickTasks={handleUpdateQuickTasks} onUpdateQuickTask={handleUpdateQuickTask} onEditQuickTask={handleOpenQuickTaskEditor} isProbing={isProbing} isFirstSyncDone={isFirstSyncDone} pomodoroTime={pomodoroTime} isPomodoroActive={isPomodoroActive} showToast={showToast} notes={notes} onUpdateNote={handleUpdateNoteLocal} activeCollection={activeCollection} />} />
                         <Route path="/calendar" element={
                             <CalendarPage 
                                 user={user} 
@@ -21179,6 +21778,7 @@
                         <QuickTaskModal 
                             prefillDate={prefillDate}
                             prefillCategory={prefillCategory}
+                            prefillSection={prefillSection}
                             onClose={handleCloseQuickTaskModal} 
                             onAdd={handleAddQuickTask} 
                             showToast={showToast} 
@@ -21186,7 +21786,7 @@
                             settingsData={settingsData}
                         />
                     )}
-                    {/* (2026-07-13) Forward progressHistory and quickTasks. Prev: no history/quickTasks */}
+                    {/* (2026-07-13) Forward notepadSectionId in edit modal. Prev: pinned only */}
                     {editingQuickTask && (
                         <QuickTaskModal 
                             initialData={editingQuickTask}
@@ -21195,10 +21795,8 @@
                             showToast={showToast}
                             quickTasks={quickTasks}
                             settingsData={settingsData}
-                            // (2026-07-13) Forward reminders in update call. Prev: history only
-                            // (2026-09-22) Forward pinned parameter. Prev: missing
-                            onAdd={(text, date, time, categories, progress, progressHistory, reminders, pinned) => {
-                                handleUpdateQuickTask(editingQuickTask.id, text, date, time, categories, progress, progressHistory, reminders, pinned);
+                            onAdd={(text, date, time, categories, progress, progressHistory, reminders, pinned, notepadSectionId) => {
+                                handleUpdateQuickTask(editingQuickTask.id, text, date, time, categories, progress, progressHistory, reminders, pinned, notepadSectionId);
                             }}
                         />
                     )}

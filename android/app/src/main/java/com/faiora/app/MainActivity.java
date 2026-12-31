@@ -4,6 +4,8 @@ import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
 
 import com.getcapacitor.BridgeActivity;
 
@@ -24,10 +26,19 @@ public class MainActivity extends BridgeActivity {
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().getDecorView().setBackgroundColor(Color.parseColor("#0c0502"));
 
-        // (2026-07-13) Remove boot overlay for auto-launch. Prev: boot overlay shown
+        // (2026-07-13) Enable WebView caching & HW acceleration for faster boot. Prev: defaults
         if (getBridge() != null && getBridge().getWebView() != null) {
-            getBridge().getWebView().setBackgroundColor(Color.parseColor("#0c0502"));
-            getBridge().getWebView().addJavascriptInterface(new NativeAlarmBridge(this), "FaioraNativeAlarmBridge");
+            WebView webView = getBridge().getWebView();
+            webView.setBackgroundColor(Color.parseColor("#0c0502"));
+            webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+            WebSettings settings = webView.getSettings();
+            if (settings != null) {
+                settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+                settings.setDomStorageEnabled(true);
+                settings.setDatabaseEnabled(true);
+                settings.setRenderPriority(WebSettings.RenderPriority.HIGH);
+            }
+            webView.addJavascriptInterface(new NativeAlarmBridge(this), "FaioraNativeAlarmBridge");
         }
     }
 }
