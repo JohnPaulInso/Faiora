@@ -293,6 +293,23 @@ const saveCustomNotepadSections = (sections = []) => {
   }
   return clean;
 };
+const getScheduleSectionIcon = (sec) => {
+  if (!sec) return null;
+  const k = String(sec.key || "");
+  if (sec.isPastDue || k === "pastDue" || k.startsWith("pastDue_")) {
+    return { icon: "warning", colorClass: "text-red-400" };
+  }
+  if (sec.isYesterday || k === "yesterday") {
+    return { icon: "history", colorClass: "text-primary/80" };
+  }
+  if (k === "today") {
+    return { icon: "calendar_today", colorClass: "text-primary" };
+  }
+  if (k === "tomorrow") {
+    return { icon: "event", colorClass: "text-primary/85" };
+  }
+  return null;
+};
 const groupQuickTasksDaily = (quickTasks2 = [], includeCompleted = false, customSections = null) => {
   const activeCustomSections = Array.isArray(customSections) ? customSections : loadCustomNotepadSections();
   const customSectionIds = new Set(activeCustomSections.map((s) => s.id));
@@ -6467,7 +6484,10 @@ const QuickTasksNotepadView = React.memo(({ tasks = [], onToggle, onSaveToNotes,
     const currentPage = isFinishedSec ? Math.min(Math.max(1, finishedPage), totalPages) : 1;
     const displayItems = isFinishedSec ? sec.items.slice((currentPage - 1) * FINISHED_PAGE_SIZE, currentPage * FINISHED_PAGE_SIZE) : sec.items;
     const isEditingThisSection = sec.isCustomSection && editingSectionId === sec.customSectionId;
-    return /* @__PURE__ */ React.createElement("div", { key: sec.key, className: "qt-notepad-section space-y-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "qt-notepad-section-header flex items-center gap-1.5 group/sec" }, sec.isPinned && /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-primary text-[13px]" }, "push_pin"), sec.isCustomSection && /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-amber-400/80 text-[13px]" }, "bookmark_star"), isEditingThisSection ? /* @__PURE__ */ React.createElement(
+    return /* @__PURE__ */ React.createElement("div", { key: sec.key, className: "qt-notepad-section space-y-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "qt-notepad-section-header flex items-center gap-1.5 group/sec" }, sec.isPinned && /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-primary text-[13px]" }, "push_pin"), sec.isCustomSection && /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-amber-400/80 text-[13px]" }, "bookmark_star"), (() => {
+      const iconMeta = getScheduleSectionIcon(sec);
+      return iconMeta ? /* @__PURE__ */ React.createElement("span", { className: `qt-notepad-section-icon material-symbols-outlined text-[13px] ${iconMeta.colorClass}` }, iconMeta.icon) : null;
+    })(), isEditingThisSection ? /* @__PURE__ */ React.createElement(
       "input",
       {
         type: "text",
@@ -7810,7 +7830,10 @@ const DashboardPage = ({ user, notes: notes2, quickTasks: quickTasks2, alarms: a
         });
       }
     }
-  ) : viewMode === "daily" ? /* @__PURE__ */ React.createElement("div", { className: "space-y-8" }, dailyQuickTasks.sections.map((section) => /* @__PURE__ */ React.createElement("div", { key: section.key, className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement("h3", { className: `text-[10px] md:text-xs font-bold uppercase tracking-[0.25em] ${section.isPastDue ? "text-red-400" : "text-primary/70"}` }, section.label), /* @__PURE__ */ React.createElement("div", { className: "h-px flex-1 bg-white/10" }), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-white/30 font-bold font-montserrat" }, "(", section.items.length, ")")), /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, section.items.map((task) => /* @__PURE__ */ React.createElement(
+  ) : viewMode === "daily" ? /* @__PURE__ */ React.createElement("div", { className: "space-y-8" }, dailyQuickTasks.sections.map((section) => /* @__PURE__ */ React.createElement("div", { key: section.key, className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "qt-daily-section-header flex items-center gap-2" }, (() => {
+    const iconMeta = getScheduleSectionIcon(section);
+    return iconMeta ? /* @__PURE__ */ React.createElement("span", { className: `material-symbols-outlined text-[14px] ${iconMeta.colorClass}` }, iconMeta.icon) : null;
+  })(), /* @__PURE__ */ React.createElement("h3", { className: `text-[10px] md:text-xs font-bold uppercase tracking-[0.25em] ${section.isPastDue ? "text-red-400" : "text-primary/70"}` }, section.label), /* @__PURE__ */ React.createElement("div", { className: "h-px flex-1 bg-white/10" }), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-white/30 font-bold font-montserrat" }, "(", section.items.length, ")")), /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, section.items.map((task) => /* @__PURE__ */ React.createElement(
     QuickTaskItem,
     {
       key: task.id,
@@ -7826,7 +7849,10 @@ const DashboardPage = ({ user, notes: notes2, quickTasks: quickTasks2, alarms: a
       onSelectToggle: handleToggleSelectTask,
       viewMode: "daily"
     }
-  )))))) : /* @__PURE__ */ React.createElement("div", { className: "space-y-8" }, activeHomepageSections.map((section) => /* @__PURE__ */ React.createElement("div", { key: section.key, className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement("h3", { className: `text-[10px] md:text-xs font-bold uppercase tracking-[0.25em] ${section.key === "pastDue" ? "text-red-400" : "text-primary/70"}` }, section.label), /* @__PURE__ */ React.createElement("div", { className: "h-px flex-1 bg-white/10" }), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-white/30 font-bold font-montserrat" }, "(", section.items.length, ")")), /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, section.items.map((task) => /* @__PURE__ */ React.createElement(
+  )))))) : /* @__PURE__ */ React.createElement("div", { className: "space-y-8" }, activeHomepageSections.map((section) => /* @__PURE__ */ React.createElement("div", { key: section.key, className: "space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "qt-standard-section-header flex items-center gap-2" }, (() => {
+    const iconMeta = getScheduleSectionIcon(section);
+    return iconMeta ? /* @__PURE__ */ React.createElement("span", { className: `material-symbols-outlined text-[14px] ${iconMeta.colorClass}` }, iconMeta.icon) : null;
+  })(), /* @__PURE__ */ React.createElement("h3", { className: `text-[10px] md:text-xs font-bold uppercase tracking-[0.25em] ${section.key === "pastDue" ? "text-red-400" : "text-primary/70"}` }, section.label), /* @__PURE__ */ React.createElement("div", { className: "h-px flex-1 bg-white/10" }), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-white/30 font-bold font-montserrat" }, "(", section.items.length, ")")), /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, section.items.map((task) => /* @__PURE__ */ React.createElement(
     QuickTaskItem,
     {
       key: task.id,
@@ -9753,7 +9779,10 @@ const QuickTasksPage = ({ user, quickTasks: quickTasks2 = [], onOpenCreator, onT
         });
       }
     }
-  ) : viewMode === "daily" ? /* @__PURE__ */ React.createElement("div", { className: "space-y-8" }, dailyQuickTasks.sections.map((section) => /* @__PURE__ */ React.createElement("section", { key: section.key, className: "space-y-4" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement("h2", { className: `text-xs md:text-sm font-bold uppercase tracking-[0.28em] ${section.isPastDue ? "text-red-400" : "text-primary/75"}` }, section.label), /* @__PURE__ */ React.createElement("div", { className: "h-px flex-1 bg-gradient-to-r from-primary/20 to-transparent" }), /* @__PURE__ */ React.createElement("span", { className: "rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-white/35" }, section.totalCount || section.items.length)), /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, section.items.map((task) => /* @__PURE__ */ React.createElement(
+  ) : viewMode === "daily" ? /* @__PURE__ */ React.createElement("div", { className: "space-y-8" }, dailyQuickTasks.sections.map((section) => /* @__PURE__ */ React.createElement("section", { key: section.key, className: "space-y-4" }, /* @__PURE__ */ React.createElement("div", { className: "qt-page-daily-header flex items-center gap-2" }, (() => {
+    const iconMeta = getScheduleSectionIcon(section);
+    return iconMeta ? /* @__PURE__ */ React.createElement("span", { className: `material-symbols-outlined text-[15px] ${iconMeta.colorClass}` }, iconMeta.icon) : null;
+  })(), /* @__PURE__ */ React.createElement("h2", { className: `text-xs md:text-sm font-bold uppercase tracking-[0.28em] ${section.isPastDue ? "text-red-400" : "text-primary/75"}` }, section.label), /* @__PURE__ */ React.createElement("div", { className: "h-px flex-1 bg-gradient-to-r from-primary/20 to-transparent" }), /* @__PURE__ */ React.createElement("span", { className: "rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-white/35" }, section.totalCount || section.items.length)), /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, section.items.map((task) => /* @__PURE__ */ React.createElement(
     QuickTaskItem,
     {
       key: task.id,
@@ -9785,7 +9814,10 @@ const QuickTasksPage = ({ user, quickTasks: quickTasks2 = [], onOpenCreator, onT
       onSelectToggle: handleToggleSelectTask,
       viewMode: "daily"
     }
-  ))))) : /* @__PURE__ */ React.createElement("div", { className: "space-y-8" }, sections.map((section) => section.items.length > 0 && /* @__PURE__ */ React.createElement("section", { key: section.key, className: "space-y-4" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement("h2", { className: `text-xs md:text-sm font-bold uppercase tracking-[0.28em] ${section.key === "pastDue" ? "text-red-400" : "text-primary/75"}` }, section.label), /* @__PURE__ */ React.createElement("div", { className: "h-px flex-1 bg-gradient-to-r from-primary/20 to-transparent" }), /* @__PURE__ */ React.createElement("span", { className: "rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-white/35" }, section.totalCount || section.items.length)), /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, section.items.map((task) => /* @__PURE__ */ React.createElement(
+  ))))) : /* @__PURE__ */ React.createElement("div", { className: "space-y-8" }, sections.map((section) => section.items.length > 0 && /* @__PURE__ */ React.createElement("section", { key: section.key, className: "space-y-4" }, /* @__PURE__ */ React.createElement("div", { className: "qt-page-standard-header flex items-center gap-2" }, (() => {
+    const iconMeta = getScheduleSectionIcon(section);
+    return iconMeta ? /* @__PURE__ */ React.createElement("span", { className: `material-symbols-outlined text-[15px] ${iconMeta.colorClass}` }, iconMeta.icon) : null;
+  })(), /* @__PURE__ */ React.createElement("h2", { className: `text-xs md:text-sm font-bold uppercase tracking-[0.28em] ${section.key === "pastDue" ? "text-red-400" : "text-primary/75"}` }, section.label), /* @__PURE__ */ React.createElement("div", { className: "h-px flex-1 bg-gradient-to-r from-primary/20 to-transparent" }), /* @__PURE__ */ React.createElement("span", { className: "rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-white/35" }, section.totalCount || section.items.length)), /* @__PURE__ */ React.createElement("div", { className: "space-y-2" }, section.items.map((task) => /* @__PURE__ */ React.createElement(
     QuickTaskItem,
     {
       key: task.id,

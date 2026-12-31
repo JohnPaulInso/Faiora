@@ -813,6 +813,25 @@
             return clean;
         };
 
+        // (2026-07-13) Map icons for past due, yesterday, today, tomorrow. Prev: none
+        const getScheduleSectionIcon = (sec) => {
+            if (!sec) return null;
+            const k = String(sec.key || '');
+            if (sec.isPastDue || k === 'pastDue' || k.startsWith('pastDue_')) {
+                return { icon: 'warning', colorClass: 'text-red-400' };
+            }
+            if (sec.isYesterday || k === 'yesterday') {
+                return { icon: 'history', colorClass: 'text-primary/80' };
+            }
+            if (k === 'today') {
+                return { icon: 'calendar_today', colorClass: 'text-primary' };
+            }
+            if (k === 'tomorrow') {
+                return { icon: 'event', colorClass: 'text-primary/85' };
+            }
+            return null;
+        };
+
         // (2026-07-13) Stable sort & custom sections below PINNED. Prev: fixed groups
         const groupQuickTasksDaily = (quickTasks = [], includeCompleted = false, customSections = null) => {
             const activeCustomSections = Array.isArray(customSections) ? customSections : loadCustomNotepadSections();
@@ -8120,6 +8139,13 @@
                                         {sec.isCustomSection && (
                                             <span className="material-symbols-outlined text-amber-400/80 text-[13px]">bookmark_star</span>
                                         )}
+                                        {/* (2026-07-13) Render icons on schedule section headers. Prev: text only */}
+                                        {(() => {
+                                            const iconMeta = getScheduleSectionIcon(sec);
+                                            return iconMeta ? (
+                                                <span className={`qt-notepad-section-icon material-symbols-outlined text-[13px] ${iconMeta.colorClass}`}>{iconMeta.icon}</span>
+                                            ) : null;
+                                        })()}
                                         {/* (2026-07-13) Tap qt-notepad-section-title to rename inline. Prev: static h4 */}
                                         {isEditingThisSection ? (
                                             <input
@@ -9810,7 +9836,14 @@
                                             <div className="space-y-8">
                                                 {dailyQuickTasks.sections.map(section => (
                                                     <div key={section.key} className="space-y-3">
-                                                        <div className="flex items-center gap-3">
+                                                        {/* (2026-07-13) Add schedule icon to daily section header. Prev: text only */}
+                                                        <div className="qt-daily-section-header flex items-center gap-2">
+                                                            {(() => {
+                                                                const iconMeta = getScheduleSectionIcon(section);
+                                                                return iconMeta ? (
+                                                                    <span className={`material-symbols-outlined text-[14px] ${iconMeta.colorClass}`}>{iconMeta.icon}</span>
+                                                                ) : null;
+                                                            })()}
                                                             <h3 className={`text-[10px] md:text-xs font-bold uppercase tracking-[0.25em] ${section.isPastDue ? 'text-red-400' : 'text-primary/70'}`}>{section.label}</h3>
                                                             <div className="h-px flex-1 bg-white/10"></div>
                                                             <span className="text-[10px] text-white/30 font-bold font-montserrat">({section.items.length})</span>
@@ -9841,8 +9874,14 @@
                                             <div className="space-y-8">
                                                 {activeHomepageSections.map(section => (
                                                     <div key={section.key} className="space-y-3">
-                                                        {/* (2026-07-13) Show task count on section headers. Prev: no count */}
-                                                        <div className="flex items-center gap-3">
+                                                        {/* (2026-07-13) Add schedule icon to standard section header. Prev: text only */}
+                                                        <div className="qt-standard-section-header flex items-center gap-2">
+                                                            {(() => {
+                                                                const iconMeta = getScheduleSectionIcon(section);
+                                                                return iconMeta ? (
+                                                                    <span className={`material-symbols-outlined text-[14px] ${iconMeta.colorClass}`}>{iconMeta.icon}</span>
+                                                                ) : null;
+                                                            })()}
                                                             <h3 className={`text-[10px] md:text-xs font-bold uppercase tracking-[0.25em] ${section.key === 'pastDue' ? 'text-red-400' : 'text-primary/70'}`}>{section.label}</h3>
                                                             <div className="h-px flex-1 bg-white/10"></div>
                                                             <span className="text-[10px] text-white/30 font-bold font-montserrat">({section.items.length})</span>
@@ -12435,7 +12474,14 @@
                                         <div className="space-y-8">
                                             {dailyQuickTasks.sections.map(section => (
                                                 <section key={section.key} className="space-y-4">
-                                                    <div className="flex items-center gap-3">
+                                                    {/* (2026-07-13) Add schedule icon to page daily header. Prev: text only */}
+                                                    <div className="qt-page-daily-header flex items-center gap-2">
+                                                        {(() => {
+                                                            const iconMeta = getScheduleSectionIcon(section);
+                                                            return iconMeta ? (
+                                                                <span className={`material-symbols-outlined text-[15px] ${iconMeta.colorClass}`}>{iconMeta.icon}</span>
+                                                            ) : null;
+                                                        })()}
                                                         <h2 className={`text-xs md:text-sm font-bold uppercase tracking-[0.28em] ${section.isPastDue ? 'text-red-400' : 'text-primary/75'}`}>{section.label}</h2>
                                                         <div className="h-px flex-1 bg-gradient-to-r from-primary/20 to-transparent"></div>
                                                         <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-white/35">{section.totalCount || section.items.length}</span>
@@ -12495,7 +12541,14 @@
                                             {sections.map(section => (
                                                 section.items.length > 0 && (
                                                     <section key={section.key} className="space-y-4">
-                                                        <div className="flex items-center gap-3">
+                                                        {/* (2026-07-13) Add schedule icon to page standard header. Prev: text only */}
+                                                        <div className="qt-page-standard-header flex items-center gap-2">
+                                                            {(() => {
+                                                                const iconMeta = getScheduleSectionIcon(section);
+                                                                return iconMeta ? (
+                                                                    <span className={`material-symbols-outlined text-[15px] ${iconMeta.colorClass}`}>{iconMeta.icon}</span>
+                                                                ) : null;
+                                                            })()}
                                                             <h2 className={`text-xs md:text-sm font-bold uppercase tracking-[0.28em] ${section.key === 'pastDue' ? 'text-red-400' : 'text-primary/75'}`}>{section.label}</h2>
                                                             <div className="h-px flex-1 bg-gradient-to-r from-primary/20 to-transparent"></div>
                                                             <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-white/35">{section.totalCount || section.items.length}</span>
