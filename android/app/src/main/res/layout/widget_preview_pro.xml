@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- (2026-07-13) Widget picker preview for 4x2 Quick Add Pro card. Prev: none -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="112dp"
+    android:background="@drawable/bg_preview_card"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:paddingLeft="14dp"
+    android:paddingTop="10dp"
+    android:paddingRight="12dp"
+    android:paddingBottom="10dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:contentDescription="@string/app_name"
+            android:src="@drawable/ic_faiora_widget_logo" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:fontFamily="@font/montserrat_regular"
+            android:maxLines="1"
+            android:text="Add a task..."
+            android:textColor="#C8C8D0"
+            android:textSize="14.5sp" />
+
+        <ImageView
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:contentDescription="@null"
+            android:padding="6dp"
+            android:src="@drawable/ic_widget_mic" />
+
+        <ImageView
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginStart="2dp"
+            android:contentDescription="@null"
+            android:padding="6dp"
+            android:src="@drawable/ic_widget_schedule" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="30dp"
+        android:layout_marginTop="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="26dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_preview_chip_orange"
+            android:fontFamily="@font/montserrat_black"
+            android:gravity="center"
+            android:text="⚡ PRIO"
+            android:textColor="#F97316"
+            android:textSize="9.5sp" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="26dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_preview_chip_dark"
+            android:fontFamily="@font/montserrat_black"
+            android:gravity="center"
+            android:text="LATER"
+            android:textColor="#F4F4F5"
+            android:textSize="9.5sp" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="26dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_preview_chip_dark"
+            android:fontFamily="@font/montserrat_black"
+            android:gravity="center"
+            android:text="TOMM"
+            android:textColor="#F4F4F5"
+            android:textSize="9.5sp" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="26dp"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_preview_chip_dark"
+            android:fontFamily="@font/montserrat_black"
+            android:gravity="center"
+            android:text="PIN"
+            android:textColor="#F4F4F5"
+            android:textSize="9.5sp" />
+
+        <ImageView
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:contentDescription="@null"
+            android:padding="4dp"
+            android:src="@drawable/ic_widget_tune" />
+    </LinearLayout>
+</LinearLayout>

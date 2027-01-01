@@ -49,7 +49,40 @@
             </intent-filter>
         </receiver>
 
-        <!-- (2026-07-13) Register Faiora Quick-Add widget, overlay & customize UI. Prev: none -->
+        <!-- (2026-07-13) Register 4 Faiora widget designs (1x1, 2x1, 4x1, 4x2 Pro). Prev: 1 widget -->
+        <receiver
+            android:name=".FaioraMiniWidgetProvider"
+            android:label="@string/widget_mini_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/faiora_widget_mini_info" />
+        </receiver>
+        <receiver
+            android:name=".FaioraCompactWidgetProvider"
+            android:label="@string/widget_compact_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/faiora_widget_compact_info" />
+        </receiver>
+        <receiver
+            android:name=".FaioraBarWidgetProvider"
+            android:label="@string/widget_bar_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/faiora_widget_bar_info" />
+        </receiver>
         <receiver
             android:name=".FaioraQuickAddWidgetProvider"
             android:label="@string/widget_faiora_label"

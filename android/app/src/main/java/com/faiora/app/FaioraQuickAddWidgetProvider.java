@@ -1,4 +1,4 @@
-// (2026-07-13) Adaptive 1x2 to 2x4 Faiora Quick-Add home screen widget. Prev: none
+// (2026-07-13) Smart size-adaptive Faiora Pro widget; hides chips when narrow. Prev: squeezed small
 package com.faiora.app;
 
 import android.app.PendingIntent;
@@ -20,37 +20,67 @@ public class FaioraQuickAddWidgetProvider extends AppWidgetProvider {
     public static final String EXTRA_FOCUS_REMINDERS = "faiora_widget_focus_reminders";
     public static final String EXTRA_PIN_DEFAULT = "faiora_widget_pin_default";
 
+    protected boolean allowExpandedChips() {
+        return true;
+    }
+
+    protected boolean preferMinimalMode() {
+        return false;
+    }
+
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
         for (int appWidgetId : appWidgetIds) {
-            updateWidget(context, appWidgetManager, appWidgetId, appWidgetManager.getAppWidgetOptions(appWidgetId));
+            updateWidget(context, appWidgetManager, appWidgetId, appWidgetManager.getAppWidgetOptions(appWidgetId), allowExpandedChips(), preferMinimalMode());
         }
     }
 
     @Override
     public void onAppWidgetOptionsChanged(Context context, AppWidgetManager appWidgetManager, int appWidgetId, Bundle newOptions) {
-        updateWidget(context, appWidgetManager, appWidgetId, newOptions);
+        updateWidget(context, appWidgetManager, appWidgetId, newOptions, allowExpandedChips(), preferMinimalMode());
     }
 
+    // (2026-07-13) Refresh all 4 Faiora widget designs after customization. Prev: single provider
     public static void updateAllWidgets(Context context) {
         if (context == null) return;
         AppWidgetManager awm = AppWidgetManager.getInstance(context);
         if (awm == null) return;
-        int[] ids = awm.getAppWidgetIds(new ComponentName(context, FaioraQuickAddWidgetProvider.class));
-        if (ids != null) {
-            for (int id : ids) {
-                updateWidget(context, awm, id, awm.getAppWidgetOptions(id));
-            }
+
+        int[] proIds = awm.getAppWidgetIds(new ComponentName(context, FaioraQuickAddWidgetProvider.class));
+        if (proIds != null) {
+            for (int id : proIds) updateWidget(context, awm, id, awm.getAppWidgetOptions(id), true, false);
         }
+
+        int[] barIds = awm.getAppWidgetIds(new ComponentName(context, FaioraBarWidgetProvider.class));
+        if (barIds != null) {
+            for (int id : barIds) updateWidget(context, awm, id, awm.getAppWidgetOptions(id), false, false);
+        }
+
+        int[] compactIds = awm.getAppWidgetIds(new ComponentName(context, FaioraCompactWidgetProvider.class));
+        if (compactIds != null) {
+            for (int id : compactIds) updateWidget(context, awm, id, awm.getAppWidgetOptions(id), false, true);
+        }
+
+        FaioraMiniWidgetProvider.updateMiniWidgets(context);
     }
 
-    public static void updateWidget(Context context, AppWidgetManager awm, int widgetId, Bundle options) {
+    public static void updateWidget(
+        Context context,
+        AppWidgetManager awm,
+        int widgetId,
+        Bundle options,
+        boolean allowChips,
+        boolean minimalMode
+    ) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_faiora_quick_add);
 
-        int minW = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 260) : 260;
-        int minH = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 54) : 54;
-        boolean isNarrow = minW < 175;   // 1x2 compact pill
-        boolean isExpanded = minH >= 96; // 2x3 or 2x4 tall card with preset bar
+        int minW = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, minimalMode ? 140 : 280) : (minimalMode ? 140 : 280);
+        int minH = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, allowChips ? 110 : 52) : (allowChips ? 110 : 52);
+
+        // (2026-07-13) Never cram chips on 1x2/1x3/2x2; show simple input pill only. Prev: always on tall
+        boolean showChips = allowChips && minH >= 96 && minW >= 250;
+        boolean hideAllShortcuts = (minW < 185) || (minimalMode && minW < 220);
+        boolean hideSecondShortcut = hideAllShortcuts || (minW < 250) || minimalMode;
 
         int baseColor = WidgetPrefs.resolveBaseColor(context, WidgetPrefs.getTheme(context), WidgetPrefs.getCustomColor(context));
         boolean lightBg = WidgetPrefs.isColorLight(baseColor);
@@ -59,37 +89,38 @@ public class FaioraQuickAddWidgetProvider extends AppWidgetProvider {
 
         views.setImageViewBitmap(
             R.id.widget_bg_image,
-            WidgetPrefs.renderPillBackground(context, Math.max(minW, 140), isExpanded ? Math.max(minH, 108) : 54, isExpanded)
+            WidgetPrefs.renderPillBackground(
+                context,
+                Math.max(minW, 130),
+                showChips ? Math.max(minH, 108) : 54,
+                showChips
+            )
         );
 
-        String prompt = isNarrow ? "Add task..." : "Add a task...";
+        String prompt = minW < 195 ? "Add task..." : "Add a task...";
+        float textSp = minW < 195 ? 13.5f : 14.5f;
         views.setImageViewBitmap(
             R.id.widget_hint_img,
-            WidgetPrefs.renderMontserratText(context, prompt, isNarrow ? 13f : 14.5f, hintColor, false)
+            WidgetPrefs.renderMontserratText(context, prompt, textSp, hintColor, false)
         );
 
-        // Main bar tap -> opens instant translucent typing overlay directly on homescreen
         PendingIntent mainOverlayPi = buildOverlayIntent(context, widgetId * 100 + 1, null, false, false, false, false);
         views.setOnClickPendingIntent(R.id.widget_root, mainOverlayPi);
         views.setOnClickPendingIntent(R.id.widget_bar_row, mainOverlayPi);
         views.setOnClickPendingIntent(R.id.widget_hint_img, mainOverlayPi);
-
-        // Logo tap -> opens instant overlay (or main app if desired; overlay matches Google/Chrome widget)
         views.setOnClickPendingIntent(R.id.widget_logo, mainOverlayPi);
 
-        // Customizable Right Shortcut 1 & Shortcut 2
         String sc1 = WidgetPrefs.getShortcut1(context);
         String sc2 = WidgetPrefs.getShortcut2(context);
-        bindShortcut(context, views, R.id.widget_shortcut_1, sc1, iconTint, widgetId * 100 + 2, false);
-        bindShortcut(context, views, R.id.widget_shortcut_2, sc2, iconTint, widgetId * 100 + 3, isNarrow);
+        bindShortcut(context, views, R.id.widget_shortcut_1, sc1, iconTint, widgetId * 100 + 2, hideAllShortcuts);
+        bindShortcut(context, views, R.id.widget_shortcut_2, sc2, iconTint, widgetId * 100 + 3, hideSecondShortcut);
 
-        // Expanded 2x3 / 2x4 quick-schedule row
-        if (isExpanded) {
+        if (showChips) {
             views.setViewVisibility(R.id.widget_expanded_row, View.VISIBLE);
-            views.setImageViewBitmap(R.id.widget_chip_prio, WidgetPrefs.renderChipBitmap(context, "PRIO", true, lightBg));
-            views.setImageViewBitmap(R.id.widget_chip_later, WidgetPrefs.renderChipBitmap(context, "LATER", false, lightBg));
-            views.setImageViewBitmap(R.id.widget_chip_tomm, WidgetPrefs.renderChipBitmap(context, "TOMM", false, lightBg));
-            views.setImageViewBitmap(R.id.widget_chip_pin, WidgetPrefs.renderChipBitmap(context, "PIN", false, lightBg));
+            views.setImageViewBitmap(R.id.widget_chip_prio, WidgetPrefs.renderChipBitmap(context, "PRIO", R.drawable.ic_widget_bolt, true, lightBg));
+            views.setImageViewBitmap(R.id.widget_chip_later, WidgetPrefs.renderChipBitmap(context, "LATER", R.drawable.ic_widget_clock, false, lightBg));
+            views.setImageViewBitmap(R.id.widget_chip_tomm, WidgetPrefs.renderChipBitmap(context, "TOMM", R.drawable.ic_widget_sun, false, lightBg));
+            views.setImageViewBitmap(R.id.widget_chip_pin, WidgetPrefs.renderChipBitmap(context, "PIN", R.drawable.ic_widget_pin, false, lightBg));
             views.setInt(R.id.widget_chip_config, "setColorFilter", iconTint);
 
             views.setOnClickPendingIntent(R.id.widget_chip_prio, buildOverlayIntent(context, widgetId * 100 + 11, "prio", false, false, false, false));
@@ -127,7 +158,7 @@ public class FaioraQuickAddWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    private static PendingIntent buildOverlayIntent(
+    public static PendingIntent buildOverlayIntent(
         Context context,
         int reqCode,
         String preset,
@@ -148,7 +179,7 @@ public class FaioraQuickAddWidgetProvider extends AppWidgetProvider {
         return PendingIntent.getActivity(context, reqCode, intent, flags);
     }
 
-    private static PendingIntent buildConfigIntent(Context context, int reqCode, int widgetId) {
+    public static PendingIntent buildConfigIntent(Context context, int reqCode, int widgetId) {
         Intent intent = new Intent(context, WidgetConfigActivity.class);
         intent.setAction("com.faiora.app.WIDGET_CONFIG_" + reqCode);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

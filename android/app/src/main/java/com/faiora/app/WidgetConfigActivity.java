@@ -1,10 +1,12 @@
-// (2026-07-13) Google-style Customize screen for Faiora Home Widget. Prev: none
+// (2026-07-13) Centered Faiora Customize UI with icons & multi-size preview. Prev: gray uncentered
 package com.faiora.app;
 
 import android.appwidget.AppWidgetManager;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.PorterDuff;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.util.TypedValue;
@@ -20,6 +22,7 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 
 public class WidgetConfigActivity extends AppCompatActivity {
     private int appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
@@ -27,10 +30,10 @@ public class WidgetConfigActivity extends AppCompatActivity {
     private Typeface montReg;
     private Typeface montBold;
 
-    private ImageView previewBg;
-    private ImageView previewHintImg;
-    private ImageView previewSc1;
-    private ImageView previewSc2;
+    private int previewMode = 0; // 0: 4x1 Bar, 1: 4x2 Pro, 2: 2x1 Pill, 3: 1x1 Mini
+    private FrameLayout previewHolder;
+    private final TextView[] previewTabBtns = new TextView[4];
+
     private SeekBar opacitySlider;
     private TextView opacityValueText;
     private LinearLayout customSwatchRow;
@@ -84,10 +87,10 @@ public class WidgetConfigActivity extends AppCompatActivity {
     private void buildCustomizeUi() {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(Color.parseColor("#111214"));
+        page.setBackgroundColor(Color.parseColor("#0B0E17"));
         page.setPadding(0, dp(36), 0, dp(16));
 
-        // Header bar: Back arrow | Customize | Reset (matching Pic 7)
+        // Header bar: Back | Customize | Reset
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -95,17 +98,17 @@ public class WidgetConfigActivity extends AppCompatActivity {
 
         ImageView backBtn = new ImageView(this);
         backBtn.setImageResource(R.drawable.ic_widget_back);
-        backBtn.setColorFilter(Color.parseColor("#F4F4F5"));
+        backBtn.setColorFilter(Color.parseColor("#FFF7ED"));
         backBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
         backBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
         backBtn.setOnClickListener(v -> finish());
         header.addView(backBtn);
 
         TextView title = new TextView(this);
-        title.setText("Customize");
+        title.setText("Customize Widget");
         title.setTypeface(montBold);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f);
-        title.setTextColor(Color.parseColor("#FFFFFF"));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
+        title.setTextColor(Color.parseColor("#FFF7ED"));
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tLp.leftMargin = dp(8);
         title.setLayoutParams(tLp);
@@ -114,7 +117,7 @@ public class WidgetConfigActivity extends AppCompatActivity {
         TextView resetBtn = new TextView(this);
         resetBtn.setText("Reset");
         resetBtn.setTypeface(montBold);
-        resetBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        resetBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         resetBtn.setTextColor(Color.parseColor("#F97316"));
         resetBtn.setPadding(dp(10), dp(6), dp(6), dp(6));
         resetBtn.setOnClickListener(v -> {
@@ -132,75 +135,78 @@ public class WidgetConfigActivity extends AppCompatActivity {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(16), dp(4), dp(16), dp(24));
 
-        // Preview Stage Card (Pic 7)
+        // 1. Live Preview Stage Card (rich warm-obsidian backdrop + centered badge + multi-size switcher)
         LinearLayout previewStage = new LinearLayout(this);
         previewStage.setOrientation(LinearLayout.VERTICAL);
         previewStage.setGravity(Gravity.CENTER_HORIZONTAL);
-        previewStage.setPadding(dp(16), dp(14), dp(16), dp(24));
-        GradientDrawable stageBg = new GradientDrawable();
-        stageBg.setColor(Color.parseColor("#18191D"));
+        previewStage.setPadding(dp(16), dp(16), dp(16), dp(16));
+        GradientDrawable stageBg = new GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            new int[] { Color.parseColor("#1A1210"), Color.parseColor("#0F172A"), Color.parseColor("#141219") }
+        );
         stageBg.setCornerRadius(dp(24));
+        stageBg.setStroke(dp(1), Color.parseColor("#26F97316"));
         previewStage.setBackground(stageBg);
 
+        // Compact centered Preview pill (fixes wide gray bar from Pic 1)
         TextView previewBadge = new TextView(this);
-        previewBadge.setText("Preview");
+        previewBadge.setText("PREVIEW");
         previewBadge.setTypeface(montBold);
-        previewBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-        previewBadge.setTextColor(Color.parseColor("#111214"));
-        previewBadge.setPadding(dp(12), dp(4), dp(12), dp(4));
+        previewBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+        previewBadge.setTextColor(Color.parseColor("#FB923C"));
+        previewBadge.setGravity(Gravity.CENTER);
+        previewBadge.setPadding(dp(14), dp(4), dp(14), dp(4));
         GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setColor(Color.parseColor("#9CA3AF"));
+        badgeBg.setColor(Color.parseColor("#26F97316"));
         badgeBg.setCornerRadius(dp(12));
+        badgeBg.setStroke(dp(1), Color.parseColor("#55F97316"));
         previewBadge.setBackground(badgeBg);
+        LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        pbLp.gravity = Gravity.CENTER_HORIZONTAL;
+        previewBadge.setLayoutParams(pbLp);
         previewStage.addView(previewBadge);
 
-        // Live Pill Preview
-        FrameLayout pillFrame = new FrameLayout(this);
-        LinearLayout.LayoutParams pfLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54));
-        pfLp.topMargin = dp(20);
-        pillFrame.setLayoutParams(pfLp);
+        previewHolder = new FrameLayout(this);
+        LinearLayout.LayoutParams phLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120));
+        phLp.topMargin = dp(12);
+        previewHolder.setLayoutParams(phLp);
+        previewStage.addView(previewHolder);
 
-        previewBg = new ImageView(this);
-        previewBg.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        previewBg.setScaleType(ImageView.ScaleType.FIT_XY);
-        pillFrame.addView(previewBg);
-
-        LinearLayout previewRow = new LinearLayout(this);
-        previewRow.setOrientation(LinearLayout.HORIZONTAL);
-        previewRow.setGravity(Gravity.CENTER_VERTICAL);
-        previewRow.setPadding(dp(14), 0, dp(12), 0);
-        previewRow.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        ImageView pLogo = new ImageView(this);
-        pLogo.setImageResource(R.drawable.ic_faiora_widget_logo);
-        pLogo.setLayoutParams(new LinearLayout.LayoutParams(dp(28), dp(28)));
-        previewRow.addView(pLogo);
-
-        previewHintImg = new ImageView(this);
-        LinearLayout.LayoutParams phLp = new LinearLayout.LayoutParams(0, dp(24), 1f);
-        phLp.leftMargin = dp(10);
-        previewHintImg.setLayoutParams(phLp);
-        previewHintImg.setScaleType(ImageView.ScaleType.FIT_START);
-        previewRow.addView(previewHintImg);
-
-        previewSc1 = new ImageView(this);
-        previewSc1.setPadding(dp(6), dp(6), dp(6), dp(6));
-        previewSc1.setLayoutParams(new LinearLayout.LayoutParams(dp(32), dp(32)));
-        previewRow.addView(previewSc1);
-
-        previewSc2 = new ImageView(this);
-        previewSc2.setPadding(dp(6), dp(6), dp(6), dp(6));
-        LinearLayout.LayoutParams p2Lp = new LinearLayout.LayoutParams(dp(32), dp(32));
-        p2Lp.leftMargin = dp(2);
-        previewSc2.setLayoutParams(p2Lp);
-        previewRow.addView(previewSc2);
-
-        pillFrame.addView(previewRow);
-        previewStage.addView(pillFrame);
+        // Multi-size preview selector pills (4x1, 4x2 Pro, 2x1 Pill, 1x1 Mini)
+        LinearLayout tabsRow = new LinearLayout(this);
+        tabsRow.setOrientation(LinearLayout.HORIZONTAL);
+        tabsRow.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams tabsLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tabsLp.topMargin = dp(8);
+        tabsRow.setLayoutParams(tabsLp);
+        String[] tabNames = new String[] { "4×1 Bar", "4×2 Pro", "2×1 Pill", "1×1 Mini" };
+        for (int i = 0; i < 4; i++) {
+            final int m = i;
+            TextView tab = new TextView(this);
+            tab.setText(tabNames[i]);
+            tab.setTypeface(montBold);
+            tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
+            tab.setGravity(Gravity.CENTER);
+            tab.setPadding(dp(10), dp(5), dp(10), dp(5));
+            LinearLayout.LayoutParams tBtnLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tBtnLp.leftMargin = dp(3);
+            tBtnLp.rightMargin = dp(3);
+            tab.setLayoutParams(tBtnLp);
+            tab.setOnClickListener(v -> {
+                previewMode = m;
+                refreshPreview();
+            });
+            previewTabBtns[i] = tab;
+            tabsRow.addView(tab);
+        }
+        previewStage.addView(tabsRow);
         content.addView(previewStage);
 
-        // Theme Card (5 options: System, Light, Dark, Device, Custom — Pic 7)
-        LinearLayout themeCard = makeSectionCard("Theme");
+        // 2. Theme Card (perfectly centered icons + labels + subtle palette icon)
+        LinearLayout themeCard = makeSectionCard("Theme", R.drawable.ic_widget_palette);
         LinearLayout themesRow = new LinearLayout(this);
         themesRow.setOrientation(LinearLayout.HORIZONTAL);
         themesRow.setGravity(Gravity.CENTER);
@@ -217,7 +223,9 @@ public class WidgetConfigActivity extends AppCompatActivity {
             });
 
             FrameLayout iconBox = new FrameLayout(this);
-            iconBox.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
+            LinearLayout.LayoutParams boxLp = new LinearLayout.LayoutParams(dp(48), dp(48));
+            boxLp.gravity = Gravity.CENTER_HORIZONTAL;
+            iconBox.setLayoutParams(boxLp);
             iconBox.setTag("box");
 
             ImageView icon = new ImageView(this);
@@ -232,8 +240,10 @@ public class WidgetConfigActivity extends AppCompatActivity {
             lbl.setText(themeLabels[i]);
             lbl.setTypeface(montReg);
             lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-            lbl.setTextColor(Color.parseColor("#D4D4D8"));
-            lbl.setPadding(0, dp(6), 0, 0);
+            lbl.setTextColor(Color.parseColor("#CBD5E1"));
+            lbl.setGravity(Gravity.CENTER_HORIZONTAL);
+            lbl.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            lbl.setPadding(0, dp(7), 0, 0);
             tile.addView(lbl);
 
             themeTiles[i] = tile;
@@ -241,7 +251,6 @@ public class WidgetConfigActivity extends AppCompatActivity {
         }
         themeCard.addView(themesRow);
 
-        // Custom color swatches row (shown when Custom theme is selected)
         customSwatchRow = new LinearLayout(this);
         customSwatchRow.setOrientation(LinearLayout.HORIZONTAL);
         customSwatchRow.setGravity(Gravity.CENTER);
@@ -265,14 +274,14 @@ public class WidgetConfigActivity extends AppCompatActivity {
         themeCard.addView(customSwatchRow);
         content.addView(themeCard);
 
-        // Transparency Slider Card (Pic 7)
-        LinearLayout transCard = makeSectionCard("Transparency");
+        // 3. Transparency Slider Card with subtle opacity icon
+        LinearLayout transCard = makeSectionCard("Transparency", R.drawable.ic_widget_opacity);
         LinearLayout sliderWrap = new LinearLayout(this);
         sliderWrap.setOrientation(LinearLayout.HORIZONTAL);
         sliderWrap.setGravity(Gravity.CENTER_VERTICAL);
 
         opacitySlider = new SeekBar(this);
-        opacitySlider.setMax(85); // maps 15%..100%
+        opacitySlider.setMax(85);
         opacitySlider.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         opacitySlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
@@ -291,21 +300,21 @@ public class WidgetConfigActivity extends AppCompatActivity {
 
         opacityValueText = new TextView(this);
         opacityValueText.setTypeface(montBold);
-        opacityValueText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        opacityValueText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         opacityValueText.setTextColor(Color.parseColor("#F97316"));
         opacityValueText.setPadding(dp(10), 0, 0, 0);
         sliderWrap.addView(opacityValueText);
         transCard.addView(sliderWrap);
         content.addView(transCard);
 
-        // Add Shortcut Card (Pic 7)
-        LinearLayout scCard = makeSectionCard("Shortcuts");
+        // 4. Shortcuts Card with crisp icons inside every shortcut pill
+        LinearLayout scCard = makeSectionCard("Shortcuts", R.drawable.ic_widget_tune);
         TextView scSub1 = new TextView(this);
         scSub1.setText("PRIMARY BUTTON");
         scSub1.setTypeface(montBold);
         scSub1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
-        scSub1.setTextColor(Color.parseColor("#9CA3AF"));
-        scSub1.setPadding(0, 0, 0, dp(6));
+        scSub1.setTextColor(Color.parseColor("#94A3B8"));
+        scSub1.setPadding(0, 0, 0, dp(7));
         scCard.addView(scSub1);
 
         HorizontalScrollView hsv1 = new HorizontalScrollView(this);
@@ -328,8 +337,8 @@ public class WidgetConfigActivity extends AppCompatActivity {
         scSub2.setText("SECONDARY BUTTON");
         scSub2.setTypeface(montBold);
         scSub2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
-        scSub2.setTextColor(Color.parseColor("#9CA3AF"));
-        scSub2.setPadding(0, dp(12), 0, dp(6));
+        scSub2.setTextColor(Color.parseColor("#94A3B8"));
+        scSub2.setPadding(0, dp(14), 0, dp(7));
         scCard.addView(scSub2);
 
         HorizontalScrollView hsv2 = new HorizontalScrollView(this);
@@ -349,7 +358,7 @@ public class WidgetConfigActivity extends AppCompatActivity {
         scCard.addView(hsv2);
         content.addView(scCard);
 
-        // Done / Apply Button
+        // Save & Apply CTA
         TextView doneBtn = new TextView(this);
         doneBtn.setText("SAVE & APPLY");
         doneBtn.setTypeface(montBold);
@@ -376,26 +385,41 @@ public class WidgetConfigActivity extends AppCompatActivity {
         setContentView(page);
     }
 
-    private LinearLayout makeSectionCard(String heading) {
+    private LinearLayout makeSectionCard(String heading, int iconRes) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(14), dp(16), dp(16));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.parseColor("#1C1D21"));
-        bg.setCornerRadius(dp(20));
+        bg.setColor(Color.parseColor("#0F172A"));
+        bg.setCornerRadius(dp(22));
+        bg.setStroke(dp(1), Color.parseColor("#1E293B"));
         card.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(12);
         card.setLayoutParams(lp);
 
+        LinearLayout headRow = new LinearLayout(this);
+        headRow.setOrientation(LinearLayout.HORIZONTAL);
+        headRow.setGravity(Gravity.CENTER);
+        headRow.setPadding(0, 0, 0, dp(12));
+
+        if (iconRes != 0) {
+            ImageView iv = new ImageView(this);
+            iv.setImageResource(iconRes);
+            iv.setColorFilter(Color.parseColor("#F97316"));
+            LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(dp(16), dp(16));
+            ivLp.rightMargin = dp(6);
+            iv.setLayoutParams(ivLp);
+            headRow.addView(iv);
+        }
+
         TextView title = new TextView(this);
         title.setText(heading);
         title.setTypeface(montBold);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        title.setTextColor(Color.parseColor("#F4F4F5"));
-        title.setGravity(Gravity.CENTER_HORIZONTAL);
-        title.setPadding(0, 0, 0, dp(12));
-        card.addView(title);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        title.setTextColor(Color.parseColor("#FFF7ED"));
+        headRow.addView(title);
+        card.addView(headRow);
         return card;
     }
 
@@ -404,6 +428,8 @@ public class WidgetConfigActivity extends AppCompatActivity {
         tv.setText(label);
         tv.setTypeface(montBold);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        tv.setGravity(Gravity.CENTER_VERTICAL);
+        tv.setCompoundDrawablePadding(dp(6));
         tv.setPadding(dp(12), dp(7), dp(12), dp(7));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.rightMargin = dp(8);
@@ -420,9 +446,9 @@ public class WidgetConfigActivity extends AppCompatActivity {
         opacityValueText.setText(opacity + "%");
 
         int[] tileFillColors = new int[] {
-            Color.parseColor("#2A2B30"),
+            Color.parseColor("#1E293B"),
             Color.parseColor("#FFFFFF"),
-            Color.parseColor("#252528"),
+            Color.parseColor("#1C1D22"),
             Color.parseColor("#3B2214"),
             customColor
         };
@@ -457,39 +483,180 @@ public class WidgetConfigActivity extends AppCompatActivity {
             View child = row.getChildAt(i);
             if (!(child instanceof TextView)) continue;
             TextView tv = (TextView) child;
-            boolean active = String.valueOf(tv.getTag()).equals(activeKey);
+            String key = String.valueOf(tv.getTag());
+            boolean active = key.equals(activeKey);
+            int fg = active ? Color.parseColor("#FB923C") : Color.parseColor("#CBD5E1");
             GradientDrawable gd = new GradientDrawable();
             gd.setCornerRadius(dp(14));
-            gd.setColor(active ? Color.parseColor("#38F97316") : Color.parseColor("#14FFFFFF"));
-            gd.setStroke(dp(1), active ? Color.parseColor("#F97316") : Color.parseColor("#22FFFFFF"));
+            gd.setColor(active ? Color.parseColor("#30F97316") : Color.parseColor("#10FFFFFF"));
+            gd.setStroke(dp(1), active ? Color.parseColor("#F97316") : Color.parseColor("#24FFFFFF"));
             tv.setBackground(gd);
-            tv.setTextColor(active ? Color.parseColor("#FB923C") : Color.parseColor("#D4D4D8"));
+            tv.setTextColor(fg);
+
+            int iconRes = WidgetPrefs.SHORTCUT_NONE.equals(key) ? R.drawable.ic_widget_close : WidgetPrefs.getShortcutDrawable(key);
+            setChipIcon(tv, iconRes, fg);
+        }
+    }
+
+    private void setChipIcon(TextView tv, int iconRes, int tint) {
+        if (iconRes == 0) {
+            tv.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, null, null);
+            return;
+        }
+        Drawable d = ContextCompat.getDrawable(this, iconRes);
+        if (d != null) {
+            d = d.mutate();
+            d.setColorFilter(tint, PorterDuff.Mode.SRC_IN);
+            int sz = dp(13.5f);
+            d.setBounds(0, 0, sz, sz);
+            tv.setCompoundDrawablesRelative(d, null, null, null);
         }
     }
 
     private void refreshPreview() {
-        previewBg.setImageBitmap(WidgetPrefs.renderPillBackground(this, 320, 54, false));
+        for (int i = 0; i < 4; i++) {
+            boolean active = i == previewMode;
+            GradientDrawable tb = new GradientDrawable();
+            tb.setCornerRadius(dp(12));
+            tb.setColor(active ? Color.parseColor("#33F97316") : Color.parseColor("#0DFFFFFF"));
+            tb.setStroke(dp(1), active ? Color.parseColor("#99F97316") : Color.parseColor("#1AFFFFFF"));
+            previewTabBtns[i].setBackground(tb);
+            previewTabBtns[i].setTextColor(active ? Color.parseColor("#FB923C") : Color.parseColor("#94A3B8"));
+        }
+
+        previewHolder.removeAllViews();
+        int baseColor = WidgetPrefs.resolveBaseColor(this, WidgetPrefs.getTheme(this), WidgetPrefs.getCustomColor(this));
+        boolean lightBg = WidgetPrefs.isColorLight(baseColor);
         int hintColor = WidgetPrefs.resolveHintColor(this);
         int iconTint = WidgetPrefs.resolveForegroundColor(this);
-        previewHintImg.setImageBitmap(WidgetPrefs.renderMontserratText(this, "Add a task...", 14.5f, hintColor, false));
 
-        int d1 = WidgetPrefs.getShortcutDrawable(WidgetPrefs.getShortcut1(this));
-        if (d1 != 0) {
-            previewSc1.setVisibility(View.VISIBLE);
-            previewSc1.setImageResource(d1);
-            previewSc1.setColorFilter(iconTint);
-        } else {
-            previewSc1.setVisibility(View.GONE);
+        if (previewMode == 3) {
+            // 1x1 Mini Button preview
+            FrameLayout mini = new FrameLayout(this);
+            FrameLayout.LayoutParams mLp = new FrameLayout.LayoutParams(dp(64), dp(64));
+            mLp.gravity = Gravity.CENTER;
+            mini.setLayoutParams(mLp);
+
+            ImageView bg = new ImageView(this);
+            bg.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            bg.setScaleType(ImageView.ScaleType.FIT_XY);
+            bg.setImageBitmap(WidgetPrefs.renderSquircleBackground(this, 64));
+            mini.addView(bg);
+
+            ImageView logo = new ImageView(this);
+            logo.setImageResource(R.drawable.ic_faiora_widget_logo);
+            FrameLayout.LayoutParams lLp = new FrameLayout.LayoutParams(dp(30), dp(30));
+            lLp.gravity = Gravity.CENTER;
+            logo.setLayoutParams(lLp);
+            mini.addView(logo);
+
+            ImageView plus = new ImageView(this);
+            plus.setImageResource(R.drawable.ic_widget_add);
+            plus.setBackgroundResource(R.drawable.bg_preview_plus_badge);
+            plus.setPadding(dp(2), dp(2), dp(2), dp(2));
+            FrameLayout.LayoutParams pLp = new FrameLayout.LayoutParams(dp(18), dp(18));
+            pLp.gravity = Gravity.BOTTOM | Gravity.END;
+            pLp.setMargins(0, 0, dp(4), dp(4));
+            plus.setLayoutParams(pLp);
+            mini.addView(plus);
+
+            previewHolder.addView(mini);
+            return;
         }
 
-        int d2 = WidgetPrefs.getShortcutDrawable(WidgetPrefs.getShortcut2(this));
-        if (d2 != 0) {
-            previewSc2.setVisibility(View.VISIBLE);
-            previewSc2.setImageResource(d2);
-            previewSc2.setColorFilter(iconTint);
-        } else {
-            previewSc2.setVisibility(View.GONE);
+        boolean isPro = previewMode == 1;
+        boolean isCompact = previewMode == 2;
+        int wDp = isCompact ? 175 : 320;
+        int hDp = isPro ? 108 : 54;
+
+        FrameLayout frame = new FrameLayout(this);
+        FrameLayout.LayoutParams fLp = new FrameLayout.LayoutParams(isCompact ? dp(185) : ViewGroup.LayoutParams.MATCH_PARENT, dp(hDp));
+        fLp.gravity = Gravity.CENTER;
+        frame.setLayoutParams(fLp);
+
+        ImageView bg = new ImageView(this);
+        bg.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        bg.setScaleType(ImageView.ScaleType.FIT_XY);
+        bg.setImageBitmap(WidgetPrefs.renderPillBackground(this, wDp, hDp, isPro));
+        frame.addView(bg);
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER_VERTICAL);
+        col.setPadding(dp(14), dp(6), dp(12), dp(6));
+        col.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_faiora_widget_logo);
+        logo.setLayoutParams(new LinearLayout.LayoutParams(dp(26), dp(26)));
+        row.addView(logo);
+
+        ImageView hintImg = new ImageView(this);
+        LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(0, dp(28), 1f);
+        hLp.leftMargin = dp(10);
+        hintImg.setLayoutParams(hLp);
+        hintImg.setScaleType(ImageView.ScaleType.FIT_START);
+        hintImg.setImageBitmap(WidgetPrefs.renderMontserratText(this, isCompact ? "Add task..." : "Add a task...", isCompact ? 13.5f : 14.5f, hintColor, false));
+        row.addView(hintImg);
+
+        if (!isCompact) {
+            int d1 = WidgetPrefs.getShortcutDrawable(WidgetPrefs.getShortcut1(this));
+            if (d1 != 0) {
+                ImageView s1 = new ImageView(this);
+                s1.setImageResource(d1);
+                s1.setColorFilter(iconTint);
+                s1.setPadding(dp(6), dp(6), dp(6), dp(6));
+                s1.setLayoutParams(new LinearLayout.LayoutParams(dp(32), dp(32)));
+                row.addView(s1);
+            }
+            int d2 = WidgetPrefs.getShortcutDrawable(WidgetPrefs.getShortcut2(this));
+            if (d2 != 0) {
+                ImageView s2 = new ImageView(this);
+                s2.setImageResource(d2);
+                s2.setColorFilter(iconTint);
+                s2.setPadding(dp(6), dp(6), dp(6), dp(6));
+                s2.setLayoutParams(new LinearLayout.LayoutParams(dp(32), dp(32)));
+                row.addView(s2);
+            }
         }
+        col.addView(row);
+
+        if (isPro) {
+            LinearLayout chips = new LinearLayout(this);
+            chips.setOrientation(LinearLayout.HORIZONTAL);
+            chips.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30));
+            cLp.topMargin = dp(8);
+            chips.setLayoutParams(cLp);
+
+            int[] icons = new int[] { R.drawable.ic_widget_bolt, R.drawable.ic_widget_clock, R.drawable.ic_widget_sun, R.drawable.ic_widget_pin };
+            String[] labels = new String[] { "PRIO", "LATER", "TOMM", "PIN" };
+            for (int i = 0; i < 4; i++) {
+                ImageView ch = new ImageView(this);
+                LinearLayout.LayoutParams chLp = new LinearLayout.LayoutParams(0, dp(28), 1f);
+                chLp.rightMargin = dp(5);
+                ch.setLayoutParams(chLp);
+                ch.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                ch.setImageBitmap(WidgetPrefs.renderChipBitmap(this, labels[i], icons[i], i == 0, lightBg));
+                chips.addView(ch);
+            }
+            ImageView tune = new ImageView(this);
+            tune.setImageResource(R.drawable.ic_widget_tune);
+            tune.setColorFilter(iconTint);
+            tune.setPadding(dp(4), dp(4), dp(4), dp(4));
+            tune.setLayoutParams(new LinearLayout.LayoutParams(dp(26), dp(26)));
+            chips.addView(tune);
+
+            col.addView(chips);
+        }
+
+        frame.addView(col);
+        previewHolder.addView(frame);
     }
 
     private int dp(float v) {

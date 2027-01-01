@@ -1,11 +1,13 @@
-// (2026-07-13) Instant floating Faiora Quick-Add homescreen overlay. Prev: none
+// (2026-07-13) 50% dim obsidian Faiora overlay with icons on all buttons. Prev: plain text chips
 package com.faiora.app;
 
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.PorterDuff;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
@@ -26,6 +28,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -77,7 +80,6 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
         montReg = WidgetPrefs.getMontserrat(this, false);
         montBold = WidgetPrefs.getMontserrat(this, true);
 
-        // Initialize defaults from intent extras
         Intent in = getIntent();
         String preset = in != null ? in.getStringExtra(FaioraQuickAddWidgetProvider.EXTRA_PRESET) : null;
         isPinned = in != null && in.getBooleanExtra(FaioraQuickAddWidgetProvider.EXTRA_PIN_DEFAULT, false);
@@ -97,7 +99,7 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
             applyPresetLater();
         }
 
-        buildUi(focusSchedule, focusReminders);
+        buildUi(focusReminders);
 
         taskInput.requestFocus();
         taskInput.postDelayed(() -> {
@@ -108,8 +110,10 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
         }, 60);
     }
 
-    private void buildUi(boolean focusSchedule, boolean focusReminders) {
+    private void buildUi(boolean focusReminders) {
+        // (2026-07-13) 50% black translucent backdrop for focus. Prev: faint dim
         FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.parseColor("#80000000"));
         root.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.setOnClickListener(v -> finishQuick());
 
@@ -117,28 +121,27 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
         container.setOrientation(LinearLayout.VERTICAL);
         FrameLayout.LayoutParams cLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cLp.gravity = Gravity.TOP;
-        cLp.topMargin = dp(48);
+        cLp.topMargin = dp(50);
         cLp.leftMargin = dp(12);
         cLp.rightMargin = dp(12);
         container.setLayoutParams(cLp);
-        container.setOnClickListener(v -> {}); // absorb touches inside card
+        container.setOnClickListener(v -> {});
 
-        // 1. Google/Chrome-style top pill bar with Faiora logo + Montserrat input
+        // 1. Sleek Faiora Midnight Obsidian top input pill (matching Pic 7 modal feel + Pic 6 simplicity)
         LinearLayout pillCard = new LinearLayout(this);
         pillCard.setOrientation(LinearLayout.HORIZONTAL);
         pillCard.setGravity(Gravity.CENTER_VERTICAL);
         pillCard.setPadding(dp(14), dp(8), dp(8), dp(8));
         GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setColor(Color.parseColor("#1D1B1A"));
-        pillBg.setCornerRadius(dp(28));
-        pillBg.setStroke(dp(1), Color.parseColor("#55F97316"));
+        pillBg.setColor(Color.parseColor("#F50F172A"));
+        pillBg.setCornerRadius(dp(26));
+        pillBg.setStroke(dp(1.2f), Color.parseColor("#66F97316"));
         pillCard.setBackground(pillBg);
-        pillCard.setElevation(dp(12));
+        pillCard.setElevation(dp(14));
 
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.ic_faiora_widget_logo);
-        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(28), dp(28));
-        logo.setLayoutParams(logoLp);
+        logo.setLayoutParams(new LinearLayout.LayoutParams(dp(28), dp(28)));
         logo.setOnClickListener(v -> {
             Intent appIntent = new Intent(this, MainActivity.class);
             appIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -154,7 +157,7 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
         taskInput.setLayoutParams(inLp);
         taskInput.setBackground(null);
         taskInput.setHint("Add a task...");
-        taskInput.setHintTextColor(Color.parseColor("#8A8A94"));
+        taskInput.setHintTextColor(Color.parseColor("#64748B"));
         taskInput.setTextColor(Color.parseColor("#FFF7ED"));
         taskInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
         taskInput.setTypeface(montReg);
@@ -171,10 +174,16 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
         });
         pillCard.addView(taskInput);
 
+        // Rounded glass mic button matching Faiora modal style (Pic 7)
         ImageView micBtn = new ImageView(this);
         micBtn.setImageResource(R.drawable.ic_widget_mic);
-        micBtn.setColorFilter(Color.parseColor("#D4D4D8"));
+        micBtn.setColorFilter(Color.parseColor("#CBD5E1"));
         micBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
+        GradientDrawable micBg = new GradientDrawable();
+        micBg.setColor(Color.parseColor("#14FFFFFF"));
+        micBg.setCornerRadius(dp(12));
+        micBg.setStroke(dp(1), Color.parseColor("#1EFFFFFF"));
+        micBtn.setBackground(micBg);
         micBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(36)));
         micBtn.setOnClickListener(v -> startVoiceCapture());
         pillCard.addView(micBtn);
@@ -188,43 +197,51 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
         sendBg.setColor(Color.parseColor("#F97316"));
         sendBtn.setBackground(sendBg);
         LinearLayout.LayoutParams sendLp = new LinearLayout.LayoutParams(dp(38), dp(38));
-        sendLp.leftMargin = dp(4);
+        sendLp.leftMargin = dp(6);
         sendBtn.setLayoutParams(sendLp);
         sendBtn.setOnClickListener(v -> submitTask());
         pillCard.addView(sendBtn);
 
         container.addView(pillCard);
 
-        // 2. Compact obsidian control drawer directly beneath the pill (deadlines, reminders, pin, section, categories)
+        // 2. Compact Faiora #0F172A drawer with icons on every button
         LinearLayout drawer = new LinearLayout(this);
         drawer.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         dLp.topMargin = dp(8);
         drawer.setLayoutParams(dLp);
-        drawer.setPadding(dp(12), dp(10), dp(12), dp(10));
+        drawer.setPadding(dp(12), dp(11), dp(12), dp(11));
         GradientDrawable drawerBg = new GradientDrawable();
-        drawerBg.setColor(Color.parseColor("#F2141211"));
-        drawerBg.setCornerRadius(dp(20));
+        drawerBg.setColor(Color.parseColor("#F50F172A"));
+        drawerBg.setCornerRadius(dp(22));
         drawerBg.setStroke(dp(1), Color.parseColor("#24FFFFFF"));
         drawer.setBackground(drawerBg);
-        drawer.setElevation(dp(8));
+        drawer.setElevation(dp(10));
 
-        // Top info line: current schedule summary + customize gear icon
+        // Status header line with schedule icon + summary + customize button
         LinearLayout statusLine = new LinearLayout(this);
         statusLine.setOrientation(LinearLayout.HORIZONTAL);
         statusLine.setGravity(Gravity.CENTER_VERTICAL);
-        statusLine.setPadding(dp(2), 0, dp(2), dp(8));
+        statusLine.setPadding(dp(2), 0, dp(2), dp(9));
+
+        ImageView schedIcon = new ImageView(this);
+        schedIcon.setImageResource(R.drawable.ic_widget_schedule);
+        schedIcon.setColorFilter(Color.parseColor("#F97316"));
+        LinearLayout.LayoutParams siLp = new LinearLayout.LayoutParams(dp(14), dp(14));
+        siLp.rightMargin = dp(6);
+        schedIcon.setLayoutParams(siLp);
+        statusLine.addView(schedIcon);
 
         scheduleBadge = new TextView(this);
         scheduleBadge.setTypeface(montBold);
         scheduleBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-        scheduleBadge.setTextColor(Color.parseColor("#F97316"));
+        scheduleBadge.setTextColor(Color.parseColor("#FB923C"));
         scheduleBadge.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         statusLine.addView(scheduleBadge);
 
         ImageView configBtn = new ImageView(this);
         configBtn.setImageResource(R.drawable.ic_widget_tune);
-        configBtn.setColorFilter(Color.parseColor("#9CA3AF"));
+        configBtn.setColorFilter(Color.parseColor("#94A3B8"));
         configBtn.setPadding(dp(4), dp(4), dp(4), dp(4));
         configBtn.setLayoutParams(new LinearLayout.LayoutParams(dp(26), dp(26)));
         configBtn.setOnClickListener(v -> {
@@ -235,17 +252,17 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
         statusLine.addView(configBtn);
         drawer.addView(statusLine);
 
-        // Schedule Presets Scroll Row
+        // Schedule Presets Row (every button has its own crisp icon)
         HorizontalScrollView schedScroll = new HorizontalScrollView(this);
         schedScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout schedRow = new LinearLayout(this);
         schedRow.setOrientation(LinearLayout.HORIZONTAL);
-        chipPrio = makeChip("PRIO", v -> { isPinned = false; applyPresetPrio(); refreshChips(); });
-        chipLater = makeChip("LATER", v -> { isPinned = false; applyPresetLater(); refreshChips(); });
-        chipTomm = makeChip("TOMM", v -> { isPinned = false; applyPresetTomorrow(); refreshChips(); });
-        chipMon = makeChip("MON", v -> { isPinned = false; applyPresetMonday(); refreshChips(); });
-        chipCustom = makeChip("DATE & TIME", v -> openDatePicker());
-        chipClear = makeChip("CLEAR", v -> {
+        chipPrio = makeChip("PRIO", R.drawable.ic_widget_bolt, v -> { isPinned = false; applyPresetPrio(); refreshChips(); });
+        chipLater = makeChip("LATER", R.drawable.ic_widget_clock, v -> { isPinned = false; applyPresetLater(); refreshChips(); });
+        chipTomm = makeChip("TOMM", R.drawable.ic_widget_sun, v -> { isPinned = false; applyPresetTomorrow(); refreshChips(); });
+        chipMon = makeChip("MON", R.drawable.ic_widget_schedule, v -> { isPinned = false; applyPresetMonday(); refreshChips(); });
+        chipCustom = makeChip("DATE & TIME", R.drawable.ic_widget_schedule, v -> openDatePicker());
+        chipClear = makeChip("CLEAR", R.drawable.ic_widget_close, v -> {
             activePreset = "none";
             selectedDueDate = "";
             selectedDueTime = "";
@@ -260,34 +277,35 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
         schedScroll.addView(schedRow);
         drawer.addView(schedScroll);
 
-        // Quick Toggles Row: Reminders, Pin, Sections & Categories
-        LinearLayout toggleRow = new LinearLayout(this);
-        toggleRow.setOrientation(LinearLayout.HORIZONTAL);
+        // Quick Toggles Row: Pin, Reminders, Section / Tags (with crisp icons)
+        HorizontalScrollView toggleScroll = new HorizontalScrollView(this);
+        toggleScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout.LayoutParams trLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         trLp.topMargin = dp(8);
-        toggleRow.setLayoutParams(trLp);
+        toggleScroll.setLayoutParams(trLp);
 
-        chipPin = makeChip("PINNED", v -> {
+        LinearLayout toggleRow = new LinearLayout(this);
+        toggleRow.setOrientation(LinearLayout.HORIZONTAL);
+        chipPin = makeChip("PINNED", R.drawable.ic_widget_pin, v -> {
             isPinned = !isPinned;
-            if (isPinned) {
-                selectedSectionId = "";
-            }
+            if (isPinned) selectedSectionId = "";
             refreshChips();
         });
-        chipRemToggle = makeChip("REMINDERS", v -> {
+        chipRemToggle = makeChip("REMINDERS", R.drawable.ic_widget_bell, v -> {
             remindersRow.setVisibility(remindersRow.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
             refreshChips();
         });
-        chipMetaToggle = makeChip("SECTION / TAGS", v -> {
+        chipMetaToggle = makeChip("SECTION / TAGS", R.drawable.ic_widget_tag, v -> {
             extraMetaWrap.setVisibility(extraMetaWrap.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
             refreshChips();
         });
         toggleRow.addView(chipPin);
         toggleRow.addView(chipRemToggle);
         toggleRow.addView(chipMetaToggle);
-        drawer.addView(toggleRow);
+        toggleScroll.addView(toggleRow);
+        drawer.addView(toggleScroll);
 
-        // Reminders row (24h, 1h, Due Now)
+        // Reminders Row with bell icons
         remindersRow = new LinearLayout(this);
         remindersRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams rrLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -295,19 +313,19 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
         remindersRow.setLayoutParams(rrLp);
         remindersRow.setVisibility(focusReminders ? View.VISIBLE : View.GONE);
 
-        chipRem24 = makeChip("24H BEFORE", v -> { rem24h = !rem24h; refreshChips(); });
-        chipRem1 = makeChip("1H BEFORE", v -> { rem1h = !rem1h; refreshChips(); });
-        chipRemDue = makeChip("DUE NOW", v -> { remDue = !remDue; refreshChips(); });
+        chipRem24 = makeChip("24H BEFORE", R.drawable.ic_widget_bell, v -> { rem24h = !rem24h; refreshChips(); });
+        chipRem1 = makeChip("1H BEFORE", R.drawable.ic_widget_bell, v -> { rem1h = !rem1h; refreshChips(); });
+        chipRemDue = makeChip("DUE NOW", R.drawable.ic_widget_bell, v -> { remDue = !remDue; refreshChips(); });
         remindersRow.addView(chipRem24);
         remindersRow.addView(chipRem1);
         remindersRow.addView(chipRemDue);
         drawer.addView(remindersRow);
 
-        // Expandable Custom Sections + Categories selector
+        // Expandable Custom Sections & Categories (styled like Pic 7)
         extraMetaWrap = new LinearLayout(this);
         extraMetaWrap.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams emLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        emLp.topMargin = dp(8);
+        emLp.topMargin = dp(9);
         extraMetaWrap.setLayoutParams(emLp);
         extraMetaWrap.setVisibility(View.GONE);
 
@@ -326,11 +344,11 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
             JSONArray secs = new JSONArray(FaioraBackgroundTaskSync.getCustomSectionsJson(this));
             if (secs.length() == 0) return;
             TextView lbl = new TextView(this);
-            lbl.setText("SECTION (BELOW PINNED)");
+            lbl.setText("NOTEPAD SECTION");
             lbl.setTypeface(montBold);
             lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f);
-            lbl.setTextColor(Color.parseColor("#88FFF7ED"));
-            lbl.setPadding(dp(2), 0, 0, dp(4));
+            lbl.setTextColor(Color.parseColor("#80FFF7ED"));
+            lbl.setPadding(dp(2), 0, 0, dp(5));
             extraMetaWrap.addView(lbl);
 
             HorizontalScrollView sv = new HorizontalScrollView(this);
@@ -343,7 +361,7 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
                 final String sid = s.optString("id", "");
                 final String sname = s.optString("name", "SECTION").toUpperCase(Locale.US);
                 if (sid.isEmpty()) continue;
-                TextView c = makeChip(sname, v -> {
+                TextView c = makeChip(sname, R.drawable.ic_widget_tag, v -> {
                     selectedSectionId = sid.equals(selectedSectionId) ? "" : sid;
                     if (!selectedSectionId.isEmpty()) isPinned = false;
                     refreshChips();
@@ -364,8 +382,8 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
             lbl.setText("CATEGORIES");
             lbl.setTypeface(montBold);
             lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f);
-            lbl.setTextColor(Color.parseColor("#88FFF7ED"));
-            lbl.setPadding(dp(2), dp(8), 0, dp(4));
+            lbl.setTextColor(Color.parseColor("#80FFF7ED"));
+            lbl.setPadding(dp(2), dp(8), 0, dp(5));
             extraMetaWrap.addView(lbl);
 
             HorizontalScrollView sv = new HorizontalScrollView(this);
@@ -375,7 +393,7 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
             for (int i = 0; i < cats.length(); i++) {
                 final String cat = cats.optString(i, "").trim();
                 if (cat.isEmpty()) continue;
-                TextView c = makeChip(cat.toUpperCase(Locale.US), v -> {
+                TextView c = makeChip(cat.toUpperCase(Locale.US), 0, v -> {
                     if (selectedCategories.contains(cat)) selectedCategories.remove(cat);
                     else selectedCategories.add(cat);
                     refreshChips();
@@ -388,12 +406,15 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
         } catch (Exception ignored) {}
     }
 
-    private TextView makeChip(String text, View.OnClickListener onClick) {
+    private TextView makeChip(String text, int iconRes, View.OnClickListener onClick) {
         TextView tv = new TextView(this);
         tv.setText(text);
         tv.setTypeface(montBold);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
+        tv.setGravity(Gravity.CENTER_VERTICAL);
+        tv.setCompoundDrawablePadding(dp(5));
         tv.setPadding(dp(11), dp(6), dp(11), dp(6));
+        tv.setTag(R.id.widget_root, iconRes);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.rightMargin = dp(6);
         tv.setLayoutParams(lp);
@@ -401,49 +422,68 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
         return tv;
     }
 
-    private void styleChip(TextView tv, boolean active, boolean danger) {
+    private void styleChip(TextView tv, boolean active, boolean danger, boolean amberStyle) {
         if (tv == null) return;
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(14));
+        int fgColor;
         if (danger) {
             bg.setColor(Color.parseColor("#26EF4444"));
-            bg.setStroke(dp(1), Color.parseColor("#44EF4444"));
-            tv.setTextColor(Color.parseColor("#FCA5A5"));
+            bg.setStroke(dp(1), Color.parseColor("#55EF4444"));
+            fgColor = Color.parseColor("#FCA5A5");
+        } else if (active && amberStyle) {
+            bg.setColor(Color.parseColor("#33F59E0B"));
+            bg.setStroke(dp(1), Color.parseColor("#99FBBF24"));
+            fgColor = Color.parseColor("#FCD34D");
         } else if (active) {
-            bg.setColor(Color.parseColor("#38F97316"));
-            bg.setStroke(dp(1), Color.parseColor("#AAF97316"));
-            tv.setTextColor(Color.parseColor("#FB923C"));
+            bg.setColor(Color.parseColor("#33F97316"));
+            bg.setStroke(dp(1), Color.parseColor("#99F97316"));
+            fgColor = Color.parseColor("#FB923C");
         } else {
-            bg.setColor(Color.parseColor("#12FFFFFF"));
-            bg.setStroke(dp(1), Color.parseColor("#1AFFFFFF"));
-            tv.setTextColor(Color.parseColor("#B3FFF7ED"));
+            bg.setColor(Color.parseColor("#10FFFFFF"));
+            bg.setStroke(dp(1), Color.parseColor("#1EFFFFFF"));
+            fgColor = Color.parseColor("#CBD5E1");
         }
         tv.setBackground(bg);
+        tv.setTextColor(fgColor);
+
+        Object iconTag = tv.getTag(R.id.widget_root);
+        int iconRes = (iconTag instanceof Integer) ? (Integer) iconTag : 0;
+        if (iconRes != 0) {
+            Drawable d = ContextCompat.getDrawable(this, iconRes);
+            if (d != null) {
+                d = d.mutate();
+                d.setColorFilter(fgColor, PorterDuff.Mode.SRC_IN);
+                int sz = dp(12.5f);
+                d.setBounds(0, 0, sz, sz);
+                tv.setCompoundDrawablesRelative(d, null, null, null);
+            }
+        }
     }
 
     private void refreshChips() {
-        styleChip(chipPrio, "prio".equals(activePreset), false);
-        styleChip(chipLater, "later".equals(activePreset), false);
-        styleChip(chipTomm, "tomorrow".equals(activePreset), false);
-        styleChip(chipMon, "monday".equals(activePreset), false);
-        styleChip(chipCustom, "custom".equals(activePreset), false);
-        styleChip(chipClear, false, !selectedDueDate.isEmpty());
+        styleChip(chipPrio, "prio".equals(activePreset), false, false);
+        styleChip(chipLater, "later".equals(activePreset), false, false);
+        styleChip(chipTomm, "tomorrow".equals(activePreset), false, false);
+        styleChip(chipMon, "monday".equals(activePreset), false, false);
+        styleChip(chipCustom, "custom".equals(activePreset), false, false);
+        styleChip(chipClear, false, !selectedDueDate.isEmpty(), false);
         chipClear.setVisibility(selectedDueDate.isEmpty() ? View.GONE : View.VISIBLE);
 
-        styleChip(chipPin, isPinned, false);
-        styleChip(chipRemToggle, remindersRow.getVisibility() == View.VISIBLE, false);
-        styleChip(chipMetaToggle, extraMetaWrap.getVisibility() == View.VISIBLE || !selectedSectionId.isEmpty() || !selectedCategories.isEmpty(), false);
+        styleChip(chipPin, isPinned, false, false);
+        styleChip(chipRemToggle, remindersRow.getVisibility() == View.VISIBLE, false, false);
+        styleChip(chipMetaToggle, extraMetaWrap.getVisibility() == View.VISIBLE || !selectedSectionId.isEmpty() || !selectedCategories.isEmpty(), false, false);
 
-        styleChip(chipRem24, rem24h, false);
-        styleChip(chipRem1, rem1h, false);
-        styleChip(chipRemDue, remDue, false);
+        styleChip(chipRem24, rem24h, false, false);
+        styleChip(chipRem1, rem1h, false, false);
+        styleChip(chipRemDue, remDue, false, false);
 
         if (sectionsRow != null) {
             for (int i = 0; i < sectionsRow.getChildCount(); i++) {
                 View child = sectionsRow.getChildAt(i);
                 if (child instanceof TextView) {
                     String sid = String.valueOf(child.getTag());
-                    styleChip((TextView) child, sid.equals(selectedSectionId), false);
+                    styleChip((TextView) child, sid.equals(selectedSectionId), false, true);
                 }
             }
         }
@@ -452,12 +492,11 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
                 View child = categoriesRow.getChildAt(i);
                 if (child instanceof TextView) {
                     String cat = String.valueOf(child.getTag());
-                    styleChip((TextView) child, selectedCategories.contains(cat), false);
+                    styleChip((TextView) child, selectedCategories.contains(cat), false, false);
                 }
             }
         }
 
-        // Update human-readable summary badge
         StringBuilder sb = new StringBuilder();
         if (isPinned) {
             sb.append("PINNED");

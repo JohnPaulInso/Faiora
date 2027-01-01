@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- (2026-07-13) 4x1 Quick Search Bar widget provider config. Prev: none -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.faiora.app.WidgetConfigActivity"
+    android:description="@string/widget_bar_description"
+    android:initialLayout="@layout/widget_faiora_quick_add"
+    android:maxResizeHeight="64dp"
+    android:maxResizeWidth="520dp"
+    android:minHeight="40dp"
+    android:minResizeHeight="40dp"
+    android:minResizeWidth="110dp"
+    android:minWidth="250dp"
+    android:previewLayout="@layout/widget_preview_bar"
+    android:resizeMode="horizontal"
+    android:targetCellHeight="1"
+    android:targetCellWidth="4"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable|configuration_optional" />
