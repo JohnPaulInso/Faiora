@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- (2026-07-13) Past Due Tasks card widget layout. Prev: none -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_pastdue_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="2dp">
+
+    <ImageView
+        android:id="@+id/widget_pastdue_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingLeft="14dp"
+        android:paddingTop="10dp"
+        android:paddingRight="14dp"
+        android:paddingBottom="10dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="24dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="17dp"
+                android:layout_height="17dp"
+                android:contentDescription="Past Due"
+                android:src="@drawable/ic_widget_warning" />
+
+            <ImageView
+                android:id="@+id/widget_pastdue_title"
+                android:layout_width="0dp"
+                android:layout_height="22dp"
+                android:layout_marginStart="7dp"
+                android:layout_weight="1"
+                android:contentDescription="Past Due"
+                android:scaleType="fitStart" />
+
+            <ImageView
+                android:id="@+id/widget_pastdue_add"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:contentDescription="@string/widget_hint_add_task"
+                android:padding="2dp"
+                android:src="@drawable/ic_widget_add" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/widget_pastdue_list_img"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="5dp"
+            android:layout_weight="1"
+            android:contentDescription="Past due task items"
+            android:scaleType="fitStart" />
+    </LinearLayout>
+</FrameLayout>

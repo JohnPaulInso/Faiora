@@ -7735,9 +7735,10 @@
                                     <span className={`qt-notepad-item-text text-xs md:text-sm font-montserrat font-medium leading-5 line-clamp-2 transition-colors duration-150 ${isLongPressing || longPressingId === task.id ? (task.completed ? 'text-primary/40 line-through' : 'text-primary') : task.completed ? 'line-through text-white/50 group-hover:text-white/70' : isPastDue ? 'text-red-300/80 group-hover:text-red-200' : 'text-cream-light group-hover:text-primary'}`}>
                                         {formatTaskText(task.text)}
                                         {/* (2026-07-13) Baseline align time to fix spacing. Prev: align-middle */}
+                                        {/* (2026-07-13) Keep space before AM/PM in task time. Prev: stripped space */}
                                         {task.dueTime && (secKey === 'today' || secKey === 'tomorrow' || secKey === 'yesterday') && !task.completed && (
                                             <span className="ml-1.5 text-[10px] font-bold text-orange-500/50 align-baseline whitespace-nowrap" style={{fontVariantNumeric:'tabular-nums',letterSpacing:'0.02em'}}>
-                                                {formatTime(task.dueTime).replace(/\s+([AP]M)/i, '$1')}
+                                                {formatTime(task.dueTime)}
                                             </span>
                                         )}
                                     </span>
@@ -17903,7 +17904,28 @@
             useEffect(() => { trashNotesRef.current = trashNotes; }, [trashNotes]);
             useEffect(() => { trashQuickTasksRef.current = trashQuickTasks; }, [trashQuickTasks]);
             useEffect(() => { notesRef.current = notes; }, [notes]);
-            useEffect(() => { quickTasksRef.current = quickTasks; }, [quickTasks]);
+            // (2026-07-13) Live sync all active tasks to Android widgets on change. Prev: partial
+            useEffect(() => {
+                quickTasksRef.current = quickTasks;
+                const bridge = window.FaioraNativeAlarmBridge;
+                if (!bridge?.syncWidgetTasks) return;
+                const t = setTimeout(() => {
+                    try {
+                        const active = sortQuickTasksList((quickTasks || []).filter(item => item && !item.completed && (item.progress === undefined || Number(item.progress) < 100)))
+                            .slice(0, 50)
+                            .map(item => ({
+                                id: String(item.id || ''),
+                                text: String(item.text || ''),
+                                dueDate: String(item.dueDate || ''),
+                                dueTime: String(item.dueTime || ''),
+                                pinned: !!item.pinned,
+                                completed: false
+                            }));
+                        bridge.syncWidgetTasks(JSON.stringify(active));
+                    } catch (e) {}
+                }, 120);
+                return () => clearTimeout(t);
+            }, [quickTasks]);
             useEffect(() => { alarmsRef.current = alarms; }, [alarms]);
             useEffect(() => { isProbingRef.current = isProbing; }, [isProbing]);
             useEffect(() => { quickTasksCollectionRef.current = quickTasksCollection; }, [quickTasksCollection]);
@@ -18857,7 +18879,7 @@
                     FaioraNotifications.rescheduleAll(fetchedQuickTasks);
                     if (window.FaioraNativeAlarmBridge?.syncWidgetTasks) {
                         try {
-                            const sortedPreview = sortQuickTasksList((fetchedQuickTasks || []).filter(t => t && !t.completed && (t.progress === undefined || Number(t.progress) < 100))).slice(0, 10);
+                            const sortedPreview = sortQuickTasksList((fetchedQuickTasks || []).filter(t => t && !t.completed && (t.progress === undefined || Number(t.progress) < 100))).slice(0, 50);
                             window.FaioraNativeAlarmBridge.syncWidgetTasks(JSON.stringify(sortedPreview));
                         } catch(e) {}
                     }
@@ -20146,7 +20168,7 @@
                 setTimeout(() => {
                     if (window.FaioraNativeAlarmBridge?.syncWidgetTasks) {
                         try {
-                            const sortedPreview = sortQuickTasksList((updatedTasks || []).filter(t => t && !t.completed && (t.progress === undefined || Number(t.progress) < 100))).slice(0, 10);
+                            const sortedPreview = sortQuickTasksList((updatedTasks || []).filter(t => t && !t.completed && (t.progress === undefined || Number(t.progress) < 100))).slice(0, 50);
                             window.FaioraNativeAlarmBridge.syncWidgetTasks(JSON.stringify(sortedPreview));
                         } catch(e) {}
                     }

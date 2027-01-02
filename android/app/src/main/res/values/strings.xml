@@ -18,7 +18,9 @@
     <string name="widget_upcoming_label">Upcoming Tasks</string>
     <string name="widget_upcoming_description">Live upcoming task list card with quick-add button</string>
     <string name="widget_schedule_label">Task Schedule</string>
-    <string name="widget_schedule_description">Compact 2×2 daily schedule card with color-coded tasks</string>
+    <string name="widget_schedule_description">Compact daily schedule card with color-coded tasks</string>
+    <string name="widget_pastdue_label">Past Due Tasks</string>
+    <string name="widget_pastdue_description">Live overdue tasks card so nothing slips through the cracks</string>
     <string name="widget_hint_add_task">Add a task...</string>
     <string name="widget_shortcut_voice">Voice input</string>
     <string name="widget_shortcut_schedule">Schedule &amp; reminders</string>

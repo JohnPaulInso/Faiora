@@ -335,11 +335,12 @@ public final class FaioraBackgroundTaskSync {
             return;
         }
 
+        // (2026-07-13) Quote task name in add progress toast. Prev: unquoted
         final String firstDisplay = shortTaskLabel(lines.get(0));
         if (showToasts) {
             showSystemToast(
                 appCtx,
-                lines.size() == 1 ? ("Adding " + firstDisplay + "...") : ("Adding " + lines.size() + " Tasks...")
+                lines.size() == 1 ? ("Adding \"" + firstDisplay + "\"...") : ("Adding " + lines.size() + " Tasks...")
             );
         }
 
@@ -429,9 +430,10 @@ public final class FaioraBackgroundTaskSync {
                 sp.edit().putString(TaskActionReceiver.KEY_ACTIONS, arr.toString()).apply();
             } catch (Exception ignored) {}
 
+            // (2026-07-13) Quote task name in add completion toast. Prev: unquoted
             if (showToasts) {
                 String doneMsg = lines.size() == 1
-                    ? (synced ? ("Task " + firstDisplay + " Added") : ("Task " + firstDisplay + " Saved"))
+                    ? (synced ? ("Task \"" + firstDisplay + "\" Added") : ("Task \"" + firstDisplay + "\" Saved"))
                     : (synced ? (lines.size() + " Tasks Added") : (lines.size() + " Tasks Saved"));
                 showSystemToast(appCtx, doneMsg);
             }
@@ -441,7 +443,7 @@ public final class FaioraBackgroundTaskSync {
         });
     }
 
-    // (2026-07-13) Instant + completion named toasts for notif actions. Prev: generic text
+    // (2026-07-13) Instant + completion quoted toasts for notif actions. Prev: unquoted
     public static void applyTaskActionInBackground(Context context, String taskId, String taskName, String actionId, Runnable onFinished) {
         if (context == null || taskId == null || taskId.isEmpty() || actionId == null) {
             if (onFinished != null) onFinished.run();
@@ -451,11 +453,11 @@ public final class FaioraBackgroundTaskSync {
         final String display = shortTaskLabel(taskName);
 
         if ("complete_task".equals(actionId)) {
-            showSystemToast(appCtx, "Completing " + display + "...");
+            showSystemToast(appCtx, "Completing \"" + display + "\"...");
         } else if ("snooze_1h".equals(actionId)) {
-            showSystemToast(appCtx, "Postponing " + display + "...");
+            showSystemToast(appCtx, "Postponing \"" + display + "\"...");
         } else if ("tomorrow".equals(actionId)) {
-            showSystemToast(appCtx, "Moving " + display + "...");
+            showSystemToast(appCtx, "Moving \"" + display + "\"...");
         }
 
         updateWidgetCacheOnAction(appCtx, taskId, actionId);
@@ -466,16 +468,106 @@ public final class FaioraBackgroundTaskSync {
                 synced = mutateTaskInFirestore(appCtx, taskId, actionId);
             } catch (Exception ignored) {}
             if ("complete_task".equals(actionId)) {
-                showSystemToast(appCtx, synced ? ("Task " + display + " Completed") : (display + " Marked Completed"));
+                showSystemToast(appCtx, synced ? ("Task \"" + display + "\" Completed") : ("\"" + display + "\" Marked Completed"));
             } else if ("snooze_1h".equals(actionId)) {
-                showSystemToast(appCtx, display + " Postponed +1hr");
+                showSystemToast(appCtx, "\"" + display + "\" Postponed +1hr");
             } else if ("tomorrow".equals(actionId)) {
-                showSystemToast(appCtx, display + " Moved To Tomorrow");
+                showSystemToast(appCtx, "\"" + display + "\" Moved To Tomorrow");
             }
             if (onFinished != null) {
                 MAIN_HANDLER.post(onFinished);
             }
         });
+    }
+
+    // (2026-07-13) Live-pull tasks from Firestore to widget cache in bg. Prev: local-only
+    private static volatile long lastWidgetCloudFetchMs = 0L;
+
+    public static void refreshWidgetCacheFromFirestore(Context context, boolean force) {
+        if (context == null) return;
+        long now = System.currentTimeMillis();
+        if (!force && (now - lastWidgetCloudFetchMs) < 30_000L) return;
+        lastWidgetCloudFetchMs = now;
+        final Context appCtx = context.getApplicationContext();
+        EXECUTOR.execute(() -> {
+            try {
+                SharedPreferences sp = appCtx.getSharedPreferences(PREFS_BG_SYNC, Context.MODE_PRIVATE);
+                String uid = sp.getString("uid", "");
+                String collection = sp.getString("collection", "tasks");
+                String projectId = sp.getString("projectId", "faiora-24f4a");
+                if (uid == null || uid.isEmpty()) return;
+                String token = obtainValidIdToken(appCtx);
+                if (token == null || token.isEmpty()) return;
+
+                String docUrl = "https://firestore.googleapis.com/v1/projects/" + projectId
+                    + "/databases/(default)/documents/" + collection + "/" + uid;
+                JSONObject doc = httpGetJson(docUrl, token);
+                if (doc == null) return;
+                JSONObject fields = doc.optJSONObject("fields");
+                if (fields == null) return;
+                JSONObject qtField = fields.optJSONObject("quickTasks");
+                if (qtField == null) return;
+
+                JSONArray parsed = new JSONArray();
+                if (qtField.has("arrayValue")) {
+                    JSONArray values = qtField.getJSONObject("arrayValue").optJSONArray("values");
+                    if (values != null) {
+                        for (int i = 0; i < values.length(); i++) {
+                            JSONObject item = extractSimpleTaskFromFsValue(values.optJSONObject(i));
+                            if (item != null) parsed.put(item);
+                        }
+                    }
+                } else if (qtField.has("mapValue")) {
+                    JSONObject mapFields = qtField.getJSONObject("mapValue").optJSONObject("fields");
+                    if (mapFields != null) {
+                        Iterator<String> keys = mapFields.keys();
+                        while (keys.hasNext()) {
+                            String k = keys.next();
+                            JSONObject item = extractSimpleTaskFromFsValue(mapFields.optJSONObject(k));
+                            if (item != null) parsed.put(item);
+                        }
+                    }
+                }
+                if (parsed.length() > 0) {
+                    saveWidgetTasksCache(appCtx, parsed.toString());
+                    MAIN_HANDLER.post(() -> FaioraQuickAddWidgetProvider.updateAllWidgets(appCtx));
+                }
+            } catch (Exception ignored) {}
+        });
+    }
+
+    private static JSONObject extractSimpleTaskFromFsValue(JSONObject val) {
+        if (val == null || !val.has("mapValue")) return null;
+        try {
+            JSONObject f = val.getJSONObject("mapValue").optJSONObject("fields");
+            if (f == null) return null;
+            boolean completed = f.optJSONObject("completed") != null && f.getJSONObject("completed").optBoolean("booleanValue", false);
+            int progress = 0;
+            JSONObject progObj = f.optJSONObject("progress");
+            if (progObj != null) {
+                if (progObj.has("integerValue")) progress = Integer.parseInt(progObj.optString("integerValue", "0"));
+                else if (progObj.has("doubleValue")) progress = (int) progObj.optDouble("doubleValue", 0);
+            }
+            if (completed || progress >= 100) return null;
+
+            String id = extractFsString(f.optJSONObject("id"));
+            String text = extractFsString(f.optJSONObject("text"));
+            if (text.isEmpty()) return null;
+            String dueDate = extractFsString(f.optJSONObject("dueDate"));
+            String dueTime = extractFsString(f.optJSONObject("dueTime"));
+            boolean pinned = f.optJSONObject("pinned") != null && f.getJSONObject("pinned").optBoolean("booleanValue", false);
+
+            JSONObject out = new JSONObject();
+            out.put("id", id);
+            out.put("text", text);
+            out.put("dueDate", dueDate);
+            out.put("dueTime", dueTime);
+            out.put("pinned", pinned);
+            out.put("completed", false);
+            return out;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static JSONObject defaultReminders() {

@@ -6173,7 +6173,7 @@ const QuickTaskNotepadItem = React.memo(({
         transform: "translate3d(0, 0, 0)"
       }
     },
-    /* @__PURE__ */ React.createElement("div", { className: "flex items-start gap-2.5 min-w-0 flex-1 pointer-events-none" }, isSelectionMode ? /* @__PURE__ */ React.createElement("div", { className: `w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 transition-all ${isSelected ? "bg-primary border-primary text-white shadow-sm shadow-primary/40 scale-105" : "border-white/35 bg-white/5 hover:border-primary/50"}` }, isSelected && /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-xs font-bold" }, "check")) : /* @__PURE__ */ React.createElement("div", { className: `qt-notepad-checkbox w-5 h-5 flex items-center justify-center flex-shrink-0 transition-all group-hover:border-primary/80 ${task.completed ? "checked" : isInProgress ? "in-progress" : ""}` }, task.completed ? /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-white text-xs font-bold" }, "check") : isInProgress ? /* @__PURE__ */ React.createElement("div", { className: "w-1.5 h-1.5 rounded-sm bg-primary shadow-[0_0_6px_rgba(249,115,22,0.8)]" }) : null), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: `qt-notepad-item-text text-xs md:text-sm font-montserrat font-medium leading-5 line-clamp-2 transition-colors duration-150 ${isLongPressing || longPressingId === task.id ? task.completed ? "text-primary/40 line-through" : "text-primary" : task.completed ? "line-through text-white/50 group-hover:text-white/70" : isPastDue ? "text-red-300/80 group-hover:text-red-200" : "text-cream-light group-hover:text-primary"}` }, formatTaskText(task.text), task.dueTime && (secKey === "today" || secKey === "tomorrow" || secKey === "yesterday") && !task.completed && /* @__PURE__ */ React.createElement("span", { className: "ml-1.5 text-[10px] font-bold text-orange-500/50 align-baseline whitespace-nowrap", style: { fontVariantNumeric: "tabular-nums", letterSpacing: "0.02em" } }, formatTime(task.dueTime).replace(/\s+([AP]M)/i, "$1"))), isDuplicate && /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[8.5px] font-bold font-montserrat uppercase tracking-wider bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0", title: "Duplicate task" }, /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-[10px]" }, "content_copy"), "DUP")))),
+    /* @__PURE__ */ React.createElement("div", { className: "flex items-start gap-2.5 min-w-0 flex-1 pointer-events-none" }, isSelectionMode ? /* @__PURE__ */ React.createElement("div", { className: `w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 transition-all ${isSelected ? "bg-primary border-primary text-white shadow-sm shadow-primary/40 scale-105" : "border-white/35 bg-white/5 hover:border-primary/50"}` }, isSelected && /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-xs font-bold" }, "check")) : /* @__PURE__ */ React.createElement("div", { className: `qt-notepad-checkbox w-5 h-5 flex items-center justify-center flex-shrink-0 transition-all group-hover:border-primary/80 ${task.completed ? "checked" : isInProgress ? "in-progress" : ""}` }, task.completed ? /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-white text-xs font-bold" }, "check") : isInProgress ? /* @__PURE__ */ React.createElement("div", { className: "w-1.5 h-1.5 rounded-sm bg-primary shadow-[0_0_6px_rgba(249,115,22,0.8)]" }) : null), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: `qt-notepad-item-text text-xs md:text-sm font-montserrat font-medium leading-5 line-clamp-2 transition-colors duration-150 ${isLongPressing || longPressingId === task.id ? task.completed ? "text-primary/40 line-through" : "text-primary" : task.completed ? "line-through text-white/50 group-hover:text-white/70" : isPastDue ? "text-red-300/80 group-hover:text-red-200" : "text-cream-light group-hover:text-primary"}` }, formatTaskText(task.text), task.dueTime && (secKey === "today" || secKey === "tomorrow" || secKey === "yesterday") && !task.completed && /* @__PURE__ */ React.createElement("span", { className: "ml-1.5 text-[10px] font-bold text-orange-500/50 align-baseline whitespace-nowrap", style: { fontVariantNumeric: "tabular-nums", letterSpacing: "0.02em" } }, formatTime(task.dueTime))), isDuplicate && /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[8.5px] font-bold font-montserrat uppercase tracking-wider bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0", title: "Duplicate task" }, /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-[10px]" }, "content_copy"), "DUP")))),
     taskProgress > 0 && !task.completed && /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 shrink-0 pl-2 pointer-events-none self-center" }, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-montserrat font-bold text-primary/90" }, taskProgress, "%"), /* @__PURE__ */ React.createElement("div", { className: "w-12 md:w-14 h-1 bg-white/10 rounded-full overflow-hidden" }, /* @__PURE__ */ React.createElement(
       "div",
       {
@@ -13886,6 +13886,23 @@ const App = () => {
   }, [notes2]);
   useEffect(() => {
     quickTasksRef.current = quickTasks2;
+    const bridge = window.FaioraNativeAlarmBridge;
+    if (!(bridge == null ? void 0 : bridge.syncWidgetTasks)) return;
+    const t = setTimeout(() => {
+      try {
+        const active = sortQuickTasksList((quickTasks2 || []).filter((item) => item && !item.completed && (item.progress === void 0 || Number(item.progress) < 100))).slice(0, 50).map((item) => ({
+          id: String(item.id || ""),
+          text: String(item.text || ""),
+          dueDate: String(item.dueDate || ""),
+          dueTime: String(item.dueTime || ""),
+          pinned: !!item.pinned,
+          completed: false
+        }));
+        bridge.syncWidgetTasks(JSON.stringify(active));
+      } catch (e) {
+      }
+    }, 120);
+    return () => clearTimeout(t);
   }, [quickTasks2]);
   useEffect(() => {
     alarmsRef.current = alarms2;
@@ -14761,7 +14778,7 @@ const App = () => {
       FaioraNotifications.rescheduleAll(fetchedQuickTasks);
       if ((_a = window.FaioraNativeAlarmBridge) == null ? void 0 : _a.syncWidgetTasks) {
         try {
-          const sortedPreview = sortQuickTasksList((fetchedQuickTasks || []).filter((t) => t && !t.completed && (t.progress === void 0 || Number(t.progress) < 100))).slice(0, 10);
+          const sortedPreview = sortQuickTasksList((fetchedQuickTasks || []).filter((t) => t && !t.completed && (t.progress === void 0 || Number(t.progress) < 100))).slice(0, 50);
           window.FaioraNativeAlarmBridge.syncWidgetTasks(JSON.stringify(sortedPreview));
         } catch (e) {
         }
@@ -15815,7 +15832,7 @@ const App = () => {
       var _a, _b;
       if ((_a = window.FaioraNativeAlarmBridge) == null ? void 0 : _a.syncWidgetTasks) {
         try {
-          const sortedPreview = sortQuickTasksList((updatedTasks || []).filter((t) => t && !t.completed && (t.progress === void 0 || Number(t.progress) < 100))).slice(0, 10);
+          const sortedPreview = sortQuickTasksList((updatedTasks || []).filter((t) => t && !t.completed && (t.progress === void 0 || Number(t.progress) < 100))).slice(0, 50);
           window.FaioraNativeAlarmBridge.syncWidgetTasks(JSON.stringify(sortedPreview));
         } catch (e) {
         }

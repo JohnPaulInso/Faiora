@@ -1,4 +1,4 @@
-// (2026-07-13) 2x2 Task Schedule Card widget (Pic 5 style). Prev: none
+// (2026-07-13) Task Schedule card with TODAY (DATE), 3:50 PM format & 2x1..4x2 resize. Prev: 3:50p
 package com.faiora.app;
 
 import android.app.PendingIntent;
@@ -22,7 +22,7 @@ import android.widget.RemoteViews;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
-import java.util.Calendar;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -30,6 +30,7 @@ import java.util.Locale;
 public class FaioraScheduleWidgetProvider extends AppWidgetProvider {
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
+        FaioraBackgroundTaskSync.refreshWidgetCacheFromFirestore(context, false);
         for (int id : appWidgetIds) {
             updateOne(context, appWidgetManager, id, appWidgetManager.getAppWidgetOptions(id));
         }
@@ -53,26 +54,28 @@ public class FaioraScheduleWidgetProvider extends AppWidgetProvider {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_faiora_schedule);
         int minW = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 160) : 160;
         int minH = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 140) : 140;
+        boolean isOneRow = minH < 92;
 
         int base = WidgetPrefs.resolveBaseColor(context, WidgetPrefs.getTheme(context), WidgetPrefs.getCustomColor(context));
         boolean lightBg = WidgetPrefs.isColorLight(base);
-        int fgColor = WidgetPrefs.resolveForegroundColor(context);
 
         views.setImageViewBitmap(
             R.id.widget_schedule_bg,
-            WidgetPrefs.renderPillBackground(context, Math.max(minW, 140), Math.max(minH, 120), true)
+            WidgetPrefs.renderPillBackground(context, Math.max(minW, 130), Math.max(minH, 54), !isOneRow)
         );
 
-        String dateText = new SimpleDateFormat("EEE, d MMM", Locale.US).format(new Date());
+        String monDay = new SimpleDateFormat("MMM d", Locale.US).format(new Date()).toUpperCase(Locale.US);
+        String dow = new SimpleDateFormat("EEE", Locale.US).format(new Date()).toUpperCase(Locale.US);
+        String headerText = minW >= 210 ? ("TODAY (" + monDay + " - " + dow + ")") : ("TODAY (" + monDay + ")");
         views.setImageViewBitmap(
             R.id.widget_schedule_date,
-            WidgetPrefs.renderMontserratText(context, dateText, 12f, fgColor, true)
+            WidgetPrefs.renderMontserratText(context, headerText, minW >= 210 ? 11f : 10f, Color.parseColor("#F97316"), true)
         );
         views.setInt(R.id.widget_schedule_add, "setColorFilter", Color.parseColor("#FB923C"));
 
         views.setImageViewBitmap(
             R.id.widget_schedule_pills_img,
-            renderPillsBitmap(context, Math.max(minW - 24, 130), Math.max(minH - 44, 80), lightBg)
+            renderPillsBitmap(context, Math.max(minW - 24, 110), Math.max(minH - 42, 24), isOneRow, lightBg)
         );
 
         PendingIntent addPi = FaioraQuickAddWidgetProvider.buildOverlayIntent(context, widgetId * 100 + 81, null, false, false, false, false);
@@ -88,26 +91,34 @@ public class FaioraScheduleWidgetProvider extends AppWidgetProvider {
         awm.updateAppWidget(widgetId, views);
     }
 
-    private static Bitmap renderPillsBitmap(Context ctx, int widthDp, int heightDp, boolean lightBg) {
-        int w = Math.max(dp(ctx, 120), dp(ctx, widthDp));
-        int h = Math.max(dp(ctx, 78), dp(ctx, heightDp));
+    private static Bitmap renderPillsBitmap(Context ctx, int widthDp, int heightDp, boolean isOneRow, boolean lightBg) {
+        int w = Math.max(dp(ctx, 110), dp(ctx, widthDp));
+        int h = Math.max(dp(ctx, 24), dp(ctx, heightDp));
         Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bmp);
 
-        List<JSONObject> tasks = FaioraUpcomingWidgetProvider.loadIncompleteTasks(ctx);
+        String yestStr = FaioraUpcomingWidgetProvider.getDateOffset(-1);
+        String todayStr = FaioraUpcomingWidgetProvider.getDateOffset(0);
+        String tmrwStr = FaioraUpcomingWidgetProvider.getDateOffset(1);
+
+        List<JSONObject> allTasks = FaioraUpcomingWidgetProvider.loadIncompleteTasks(ctx);
+        List<JSONObject> tasks = new ArrayList<>();
+        for (JSONObject t : allTasks) {
+            String dd = t.optString("dueDate", "");
+            if (!dd.isEmpty() && dd.compareTo(yestStr) >= 0) {
+                tasks.add(t);
+            }
+        }
+        FaioraUpcomingWidgetProvider.sortByDateAndTime(tasks);
+
         if (tasks.isEmpty()) {
             Paint ep = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
             ep.setTypeface(WidgetPrefs.getMontserrat(ctx, false));
-            ep.setTextSize(sp(ctx, 11f));
+            ep.setTextSize(sp(ctx, 10.5f));
             ep.setColor(lightBg ? Color.parseColor("#6B7280") : Color.parseColor("#94A3B8"));
-            canvas.drawText("Tap + to schedule", 0, dp(ctx, 20), ep);
+            canvas.drawText("Tap + to schedule", 0, dp(ctx, 15), ep);
             return bmp;
         }
-
-        String todayStr = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
-        Calendar tm = Calendar.getInstance();
-        tm.add(Calendar.DAY_OF_YEAR, 1);
-        String tmrwStr = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(tm.getTime());
 
         int[] pillBgColors = new int[] {
             Color.argb(65, 249, 115, 22),
@@ -130,9 +141,9 @@ public class FaioraScheduleWidgetProvider extends AppWidgetProvider {
             };
         }
 
-        int pillH = dp(ctx, 26);
+        int pillH = isOneRow ? Math.min(h, dp(ctx, 22)) : dp(ctx, 26);
         int gap = dp(ctx, 5);
-        int maxPills = Math.max(2, Math.min(4, h / (pillH + gap)));
+        int maxPills = isOneRow ? 1 : Math.max(2, Math.min(6, h / (pillH + gap)));
 
         Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);

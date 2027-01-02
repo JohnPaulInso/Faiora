@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- (2026-07-13) 4x2 Upcoming Tasks Card widget provider config. Prev: none -->
+<!-- (2026-07-13) Allow Upcoming Tasks card to resize 2x1, 3x1, 4x1, 2x2, 4x2. Prev: 240x110 min -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:configure="com.faiora.app.WidgetConfigActivity"
     android:description="@string/widget_upcoming_description"
     android:initialLayout="@layout/widget_faiora_upcoming"
-    android:maxResizeHeight="280dp"
+    android:maxResizeHeight="420dp"
     android:maxResizeWidth="520dp"
-    android:minHeight="110dp"
-    android:minResizeHeight="110dp"
-    android:minResizeWidth="240dp"
-    android:minWidth="250dp"
+    android:minHeight="40dp"
+    android:minResizeHeight="40dp"
+    android:minResizeWidth="110dp"
+    android:minWidth="110dp"
     android:previewLayout="@layout/widget_preview_upcoming"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="2"
