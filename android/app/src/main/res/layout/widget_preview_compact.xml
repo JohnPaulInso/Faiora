@@ -27,4 +27,14 @@
         android:text="Add task..."
         android:textColor="#D4D4DC"
         android:textSize="13.5sp" />
+
+    <!-- (2026-07-13) Add mic button to 2x1 compact pill preview. Prev: text only -->
+    <ImageView
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_marginStart="6dp"
+        android:contentDescription="@string/widget_shortcut_voice"
+        android:padding="3dp"
+        android:src="@drawable/ic_widget_mic"
+        android:tint="#E2E8F0" />
 </LinearLayout>

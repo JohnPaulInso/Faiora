@@ -53,14 +53,28 @@
                 android:src="@drawable/ic_widget_add" />
         </LinearLayout>
 
-        <!-- Dynamic high-DPI rendered task list bitmap -->
-        <ImageView
-            android:id="@+id/widget_upcoming_list_img"
+        <!-- (2026-07-13) Scrollable ListView for upcoming tasks. Prev: static ImageView -->
+        <ListView
+            android:id="@+id/widget_list_view"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="4dp"
+            android:layout_weight="1"
+            android:divider="@null"
+            android:dividerHeight="0dp"
+            android:overScrollMode="never"
+            android:scrollbars="none" />
+
+        <TextView
+            android:id="@+id/widget_empty_view"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_marginTop="6dp"
             android:layout_weight="1"
-            android:contentDescription="Upcoming task items"
-            android:scaleType="fitStart" />
+            android:fontFamily="@font/montserrat_regular"
+            android:text="No upcoming tasks — tap + to add"
+            android:textColor="#94A3B8"
+            android:textSize="11sp"
+            android:visibility="gone" />
     </LinearLayout>
 </FrameLayout>

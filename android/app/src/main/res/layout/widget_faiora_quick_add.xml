@@ -19,10 +19,12 @@
             android:contentDescription="@null"
             android:scaleType="fitXY" />
 
+        <!-- (2026-07-13) Center content vertically inside tall Pro card. Prev: top -->
         <LinearLayout
             android:id="@+id/widget_content_col"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
             android:gravity="center_vertical"
             android:orientation="vertical"
             android:paddingLeft="14dp"

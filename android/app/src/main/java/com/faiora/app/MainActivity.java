@@ -41,4 +41,11 @@ public class MainActivity extends BridgeActivity {
             webView.addJavascriptInterface(new NativeAlarmBridge(this), "FaioraNativeAlarmBridge");
         }
     }
+
+    // (2026-07-13) Refresh widgets whenever user leaves app. Prev: none
+    @Override
+    public void onPause() {
+        super.onPause();
+        FaioraQuickAddWidgetProvider.updateAllWidgets(getApplicationContext());
+    }
 }

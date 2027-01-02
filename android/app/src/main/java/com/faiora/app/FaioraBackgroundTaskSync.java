@@ -241,13 +241,14 @@ public final class FaioraBackgroundTaskSync {
         return clean.length() > 22 ? clean.substring(0, 19) + "..." : clean;
     }
 
+    // (2026-07-13) Commit widget cache synchronously so RemoteViews reads fresh data. Prev: apply()
     public static void saveWidgetTasksCache(Context context, String tasksJson) {
         if (context == null || tasksJson == null) return;
         context.getApplicationContext()
             .getSharedPreferences(PREFS_BG_SYNC, Context.MODE_PRIVATE)
             .edit()
             .putString("widgetTasksJson", tasksJson)
-            .apply();
+            .commit();
     }
 
     public static String getWidgetTasksCache(Context context) {
@@ -483,10 +484,11 @@ public final class FaioraBackgroundTaskSync {
     // (2026-07-13) Live-pull tasks from Firestore to widget cache in bg. Prev: local-only
     private static volatile long lastWidgetCloudFetchMs = 0L;
 
+    // (2026-07-13) Lower cloud fetch cooldown to 5s for faster widget sync. Prev: 30s
     public static void refreshWidgetCacheFromFirestore(Context context, boolean force) {
         if (context == null) return;
         long now = System.currentTimeMillis();
-        if (!force && (now - lastWidgetCloudFetchMs) < 30_000L) return;
+        if (!force && (now - lastWidgetCloudFetchMs) < 5_000L) return;
         lastWidgetCloudFetchMs = now;
         final Context appCtx = context.getApplicationContext();
         EXECUTOR.execute(() -> {

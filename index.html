@@ -14475,7 +14475,7 @@
                                     </button>
                                 </div>
                                 <div className="flex-1 overflow-y-auto space-y-2 custom-scrollbar">
-                                    {selectedBackup.tasks.slice(0, 50).map((task, idx) => (
+                                    {selectedBackup.tasks.slice(0, 250).map((task, idx) => (
                                         <div key={idx} className="p-3 bg-white/5 rounded-xl border border-white/5 text-sm text-cream-light">
                                             {task.text}
                                         </div>
@@ -17909,10 +17909,9 @@
                 quickTasksRef.current = quickTasks;
                 const bridge = window.FaioraNativeAlarmBridge;
                 if (!bridge?.syncWidgetTasks) return;
-                const t = setTimeout(() => {
-                    try {
-                        const active = sortQuickTasksList((quickTasks || []).filter(item => item && !item.completed && (item.progress === undefined || Number(item.progress) < 100)))
-                            .slice(0, 50)
+                try {
+                    const active = sortQuickTasksList((quickTasks || []).filter(item => item && !item.completed && (item.progress === undefined || Number(item.progress) < 100)))
+                            .slice(0, 250)
                             .map(item => ({
                                 id: String(item.id || ''),
                                 text: String(item.text || ''),
@@ -17922,9 +17921,7 @@
                                 completed: false
                             }));
                         bridge.syncWidgetTasks(JSON.stringify(active));
-                    } catch (e) {}
-                }, 120);
-                return () => clearTimeout(t);
+                } catch (e) {}
             }, [quickTasks]);
             useEffect(() => { alarmsRef.current = alarms; }, [alarms]);
             useEffect(() => { isProbingRef.current = isProbing; }, [isProbing]);
@@ -18879,7 +18876,7 @@
                     FaioraNotifications.rescheduleAll(fetchedQuickTasks);
                     if (window.FaioraNativeAlarmBridge?.syncWidgetTasks) {
                         try {
-                            const sortedPreview = sortQuickTasksList((fetchedQuickTasks || []).filter(t => t && !t.completed && (t.progress === undefined || Number(t.progress) < 100))).slice(0, 50);
+                            const sortedPreview = sortQuickTasksList((fetchedQuickTasks || []).filter(t => t && !t.completed && (t.progress === undefined || Number(t.progress) < 100))).slice(0, 250);
                             window.FaioraNativeAlarmBridge.syncWidgetTasks(JSON.stringify(sortedPreview));
                         } catch(e) {}
                     }
@@ -20168,7 +20165,7 @@
                 setTimeout(() => {
                     if (window.FaioraNativeAlarmBridge?.syncWidgetTasks) {
                         try {
-                            const sortedPreview = sortQuickTasksList((updatedTasks || []).filter(t => t && !t.completed && (t.progress === undefined || Number(t.progress) < 100))).slice(0, 50);
+                            const sortedPreview = sortQuickTasksList((updatedTasks || []).filter(t => t && !t.completed && (t.progress === undefined || Number(t.progress) < 100))).slice(0, 250);
                             window.FaioraNativeAlarmBridge.syncWidgetTasks(JSON.stringify(sortedPreview));
                         } catch(e) {}
                     }

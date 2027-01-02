@@ -52,13 +52,28 @@
                 android:src="@drawable/ic_widget_add" />
         </LinearLayout>
 
-        <ImageView
-            android:id="@+id/widget_pastdue_list_img"
+        <!-- (2026-07-13) Scrollable ListView for past due tasks. Prev: static ImageView -->
+        <ListView
+            android:id="@+id/widget_list_view"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="5dp"
+            android:layout_marginTop="4dp"
             android:layout_weight="1"
-            android:contentDescription="Past due task items"
-            android:scaleType="fitStart" />
+            android:divider="@null"
+            android:dividerHeight="0dp"
+            android:overScrollMode="never"
+            android:scrollbars="none" />
+
+        <TextView
+            android:id="@+id/widget_empty_view"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="6dp"
+            android:layout_weight="1"
+            android:fontFamily="@font/montserrat_regular"
+            android:text="All caught up — no past due tasks"
+            android:textColor="#94A3B8"
+            android:textSize="11sp"
+            android:visibility="gone" />
     </LinearLayout>
 </FrameLayout>

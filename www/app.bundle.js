@@ -11252,7 +11252,7 @@ const BackupManagementSection = ({ user, activeCollection: activeCollection2, qu
       className: "w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 text-white/60 hover:text-white transition-all"
     },
     /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined" }, "close")
-  )), /* @__PURE__ */ React.createElement("div", { className: "flex-1 overflow-y-auto space-y-2 custom-scrollbar" }, selectedBackup.tasks.slice(0, 50).map((task, idx) => /* @__PURE__ */ React.createElement("div", { key: idx, className: "p-3 bg-white/5 rounded-xl border border-white/5 text-sm text-cream-light" }, task.text)), selectedBackup.count > 50 && /* @__PURE__ */ React.createElement("p", { className: "text-center text-cream-light/40 text-sm py-2" }, "...and ", selectedBackup.count - 50, " more tasks")))), showConfirm && selectedBackup && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm", onClick: () => setShowConfirm(false) }, /* @__PURE__ */ React.createElement("div", { className: "bg-[#0a0f1d] border border-white/10 rounded-3xl p-6 max-w-md w-full", onClick: (e) => e.stopPropagation() }, /* @__PURE__ */ React.createElement("h3", { className: "text-xl font-bold text-white mb-4" }, "Confirm Restore"), /* @__PURE__ */ React.createElement("p", { className: "text-sm text-cream-light/80 mb-2" }, "This will replace your current ", /* @__PURE__ */ React.createElement("strong", null, (quickTasks2 == null ? void 0 : quickTasks2.length) || 0, " tasks"), " with ", /* @__PURE__ */ React.createElement("strong", null, selectedBackup.count, " tasks"), " from ", formatDate(selectedBackup.date), "."), /* @__PURE__ */ React.createElement("p", { className: "text-sm text-yellow-500/90 mb-6 flex items-start gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-lg mt-0.5" }, "warning"), /* @__PURE__ */ React.createElement("span", null, "This action cannot be undone. Your current tasks will be replaced.")), /* @__PURE__ */ React.createElement("div", { className: "flex gap-3 justify-end" }, /* @__PURE__ */ React.createElement(
+  )), /* @__PURE__ */ React.createElement("div", { className: "flex-1 overflow-y-auto space-y-2 custom-scrollbar" }, selectedBackup.tasks.slice(0, 250).map((task, idx) => /* @__PURE__ */ React.createElement("div", { key: idx, className: "p-3 bg-white/5 rounded-xl border border-white/5 text-sm text-cream-light" }, task.text)), selectedBackup.count > 50 && /* @__PURE__ */ React.createElement("p", { className: "text-center text-cream-light/40 text-sm py-2" }, "...and ", selectedBackup.count - 50, " more tasks")))), showConfirm && selectedBackup && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm", onClick: () => setShowConfirm(false) }, /* @__PURE__ */ React.createElement("div", { className: "bg-[#0a0f1d] border border-white/10 rounded-3xl p-6 max-w-md w-full", onClick: (e) => e.stopPropagation() }, /* @__PURE__ */ React.createElement("h3", { className: "text-xl font-bold text-white mb-4" }, "Confirm Restore"), /* @__PURE__ */ React.createElement("p", { className: "text-sm text-cream-light/80 mb-2" }, "This will replace your current ", /* @__PURE__ */ React.createElement("strong", null, (quickTasks2 == null ? void 0 : quickTasks2.length) || 0, " tasks"), " with ", /* @__PURE__ */ React.createElement("strong", null, selectedBackup.count, " tasks"), " from ", formatDate(selectedBackup.date), "."), /* @__PURE__ */ React.createElement("p", { className: "text-sm text-yellow-500/90 mb-6 flex items-start gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "material-symbols-outlined text-lg mt-0.5" }, "warning"), /* @__PURE__ */ React.createElement("span", null, "This action cannot be undone. Your current tasks will be replaced.")), /* @__PURE__ */ React.createElement("div", { className: "flex gap-3 justify-end" }, /* @__PURE__ */ React.createElement(
     "button",
     {
       onClick: () => setShowConfirm(false),
@@ -13888,21 +13888,18 @@ const App = () => {
     quickTasksRef.current = quickTasks2;
     const bridge = window.FaioraNativeAlarmBridge;
     if (!(bridge == null ? void 0 : bridge.syncWidgetTasks)) return;
-    const t = setTimeout(() => {
-      try {
-        const active = sortQuickTasksList((quickTasks2 || []).filter((item) => item && !item.completed && (item.progress === void 0 || Number(item.progress) < 100))).slice(0, 50).map((item) => ({
-          id: String(item.id || ""),
-          text: String(item.text || ""),
-          dueDate: String(item.dueDate || ""),
-          dueTime: String(item.dueTime || ""),
-          pinned: !!item.pinned,
-          completed: false
-        }));
-        bridge.syncWidgetTasks(JSON.stringify(active));
-      } catch (e) {
-      }
-    }, 120);
-    return () => clearTimeout(t);
+    try {
+      const active = sortQuickTasksList((quickTasks2 || []).filter((item) => item && !item.completed && (item.progress === void 0 || Number(item.progress) < 100))).slice(0, 250).map((item) => ({
+        id: String(item.id || ""),
+        text: String(item.text || ""),
+        dueDate: String(item.dueDate || ""),
+        dueTime: String(item.dueTime || ""),
+        pinned: !!item.pinned,
+        completed: false
+      }));
+      bridge.syncWidgetTasks(JSON.stringify(active));
+    } catch (e) {
+    }
   }, [quickTasks2]);
   useEffect(() => {
     alarmsRef.current = alarms2;
@@ -14778,7 +14775,7 @@ const App = () => {
       FaioraNotifications.rescheduleAll(fetchedQuickTasks);
       if ((_a = window.FaioraNativeAlarmBridge) == null ? void 0 : _a.syncWidgetTasks) {
         try {
-          const sortedPreview = sortQuickTasksList((fetchedQuickTasks || []).filter((t) => t && !t.completed && (t.progress === void 0 || Number(t.progress) < 100))).slice(0, 50);
+          const sortedPreview = sortQuickTasksList((fetchedQuickTasks || []).filter((t) => t && !t.completed && (t.progress === void 0 || Number(t.progress) < 100))).slice(0, 250);
           window.FaioraNativeAlarmBridge.syncWidgetTasks(JSON.stringify(sortedPreview));
         } catch (e) {
         }
@@ -15832,7 +15829,7 @@ const App = () => {
       var _a, _b;
       if ((_a = window.FaioraNativeAlarmBridge) == null ? void 0 : _a.syncWidgetTasks) {
         try {
-          const sortedPreview = sortQuickTasksList((updatedTasks || []).filter((t) => t && !t.completed && (t.progress === void 0 || Number(t.progress) < 100))).slice(0, 50);
+          const sortedPreview = sortQuickTasksList((updatedTasks || []).filter((t) => t && !t.completed && (t.progress === void 0 || Number(t.progress) < 100))).slice(0, 250);
           window.FaioraNativeAlarmBridge.syncWidgetTasks(JSON.stringify(sortedPreview));
         } catch (e) {
         }

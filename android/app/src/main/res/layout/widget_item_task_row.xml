@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- (2026-07-13) Scrollable widget task row for Upcoming & Past Due. Prev: static bitmap -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_item_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingTop="3dp"
+    android:paddingBottom="3dp">
+
+    <ImageView
+        android:id="@+id/item_accent_bar"
+        android:layout_width="3dp"
+        android:layout_height="14dp"
+        android:layout_marginEnd="8dp"
+        android:contentDescription="@null"
+        android:src="@drawable/bg_widget_accent_bar" />
+
+    <TextView
+        android:id="@+id/item_task_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:fontFamily="@font/montserrat_black"
+        android:maxLines="1"
+        android:textColor="#FFF7ED"
+        android:textSize="11.5sp" />
+
+    <TextView
+        android:id="@+id/item_task_time"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:fontFamily="@font/montserrat_black"
+        android:maxLines="1"
+        android:textColor="#F97316"
+        android:textSize="9.5sp" />
+</LinearLayout>

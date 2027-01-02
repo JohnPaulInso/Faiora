@@ -63,11 +63,14 @@
             android:textColor="#94A3B8"
             android:textSize="11sp" />
 
-        <View
+        <!-- (2026-07-13) Use ImageView instead of View for RemoteViews. Prev: View -->
+        <ImageView
             android:layout_width="3dp"
             android:layout_height="14dp"
             android:layout_marginEnd="8dp"
-            android:background="#F97316" />
+            android:contentDescription="@null"
+            android:src="@drawable/bg_widget_accent_bar"
+            android:tint="#F97316" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -93,11 +96,13 @@
             android:textColor="#94A3B8"
             android:textSize="11sp" />
 
-        <View
+        <ImageView
             android:layout_width="3dp"
             android:layout_height="14dp"
             android:layout_marginEnd="8dp"
-            android:background="#FBBF24" />
+            android:contentDescription="@null"
+            android:src="@drawable/bg_widget_accent_bar"
+            android:tint="#FBBF24" />
 
         <TextView
             android:layout_width="wrap_content"

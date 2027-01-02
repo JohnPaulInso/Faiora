@@ -46,11 +46,14 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <View
+        <!-- (2026-07-13) Use ImageView instead of View for RemoteViews. Prev: View -->
+        <ImageView
             android:layout_width="3dp"
             android:layout_height="14dp"
             android:layout_marginEnd="8dp"
-            android:background="#EF4444" />
+            android:contentDescription="@null"
+            android:src="@drawable/bg_widget_accent_bar"
+            android:tint="#EF4444" />
 
         <TextView
             android:layout_width="0dp"
@@ -77,11 +80,14 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <View
+        <!-- (2026-07-13) Use ImageView instead of View for RemoteViews. Prev: View -->
+        <ImageView
             android:layout_width="3dp"
             android:layout_height="14dp"
             android:layout_marginEnd="8dp"
-            android:background="#EF4444" />
+            android:contentDescription="@null"
+            android:src="@drawable/bg_widget_accent_bar"
+            android:tint="#EF4444" />
 
         <TextView
             android:layout_width="0dp"

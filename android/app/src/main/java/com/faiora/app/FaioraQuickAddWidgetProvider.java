@@ -80,10 +80,10 @@ public class FaioraQuickAddWidgetProvider extends AppWidgetProvider {
         int minW = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, minimalMode ? 140 : 280) : (minimalMode ? 140 : 280);
         int minH = options != null ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, allowChips ? 110 : 52) : (allowChips ? 110 : 52);
 
-        // (2026-07-13) Never cram chips on 1x2/1x3/2x2; show simple input pill only. Prev: always on tall
+        // (2026-07-13) Show mic shortcut on 2x1 compact pill too. Prev: hidden on <185dp
         boolean showChips = allowChips && minH >= 96 && minW >= 250;
-        boolean hideAllShortcuts = (minW < 185) || (minimalMode && minW < 220);
-        boolean hideSecondShortcut = hideAllShortcuts || (minW < 250) || minimalMode;
+        boolean hideAllShortcuts = (minW < 95);
+        boolean hideSecondShortcut = hideAllShortcuts || (minW < 240) || minimalMode;
 
         int baseColor = WidgetPrefs.resolveBaseColor(context, WidgetPrefs.getTheme(context), WidgetPrefs.getCustomColor(context));
         boolean lightBg = WidgetPrefs.isColorLight(baseColor);
@@ -113,7 +113,8 @@ public class FaioraQuickAddWidgetProvider extends AppWidgetProvider {
         views.setOnClickPendingIntent(R.id.widget_hint_img, mainOverlayPi);
         views.setOnClickPendingIntent(R.id.widget_logo, mainOverlayPi);
 
-        String sc1 = WidgetPrefs.getShortcut1(context);
+        // (2026-07-13) Always bind mic on 2x1 compact pill. Prev: user shortcut only
+        String sc1 = minimalMode ? WidgetPrefs.SHORTCUT_MIC : WidgetPrefs.getShortcut1(context);
         String sc2 = WidgetPrefs.getShortcut2(context);
         bindShortcut(context, views, R.id.widget_shortcut_1, sc1, iconTint, widgetId * 100 + 2, hideAllShortcuts);
         bindShortcut(context, views, R.id.widget_shortcut_2, sc2, iconTint, widgetId * 100 + 3, hideSecondShortcut);

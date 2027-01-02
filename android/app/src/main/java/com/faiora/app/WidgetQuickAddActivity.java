@@ -156,7 +156,8 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
         inLp.rightMargin = dp(6);
         taskInput.setLayoutParams(inLp);
         taskInput.setBackground(null);
-        taskInput.setHint("Add a task... (Enter for new line)");
+        // (2026-07-13) Remove enter hint from overlay placeholder. Prev: (Enter for new line)
+        taskInput.setHint("Add a task...");
         taskInput.setHintTextColor(Color.parseColor("#64748B"));
         taskInput.setTextColor(Color.parseColor("#FFF7ED"));
         taskInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);

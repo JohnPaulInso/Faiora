@@ -127,6 +127,11 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/faiora_widget_pastdue_info" />
         </receiver>
+        <!-- (2026-07-13) RemoteViewsService for scrollable card widgets. Prev: none -->
+        <service
+            android:name=".FaioraWidgetListService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
         <activity
             android:name=".WidgetQuickAddActivity"
             android:excludeFromRecents="true"
