@@ -211,23 +211,102 @@ public final class FaioraBackgroundTaskSync {
         return new String[] { tmrwDate, "10:00" };
     }
 
+    // (2026-07-13) Capitalize first letter of every word & word boundary. Prev: space-split only
     public static String formatTaskTitle(String raw) {
         if (raw == null) return "";
         String t = raw.trim();
         if (t.isEmpty()) return "";
-        StringBuilder sb = new StringBuilder();
-        String[] words = t.split("\\s+");
-        for (int i = 0; i < words.length; i++) {
-            String w = words[i];
-            if (w.isEmpty()) continue;
-            if (sb.length() > 0) sb.append(' ');
-            sb.append(Character.toUpperCase(w.charAt(0)));
-            if (w.length() > 1) sb.append(w.substring(1));
+        StringBuilder sb = new StringBuilder(t.length());
+        boolean nextUpper = true;
+        for (int i = 0; i < t.length(); i++) {
+            char ch = t.charAt(i);
+            if (Character.isLetterOrDigit(ch) || ch == '_') {
+                if (nextUpper && Character.isLetter(ch)) {
+                    sb.append(Character.toUpperCase(ch));
+                } else {
+                    sb.append(ch);
+                }
+                nextUpper = false;
+            } else {
+                sb.append(ch);
+                nextUpper = true;
+            }
         }
         return sb.toString();
     }
 
-    // (2026-07-13) Add task directly in background to Firestore + local queue + Toast. Prev: queue only
+    public static String shortTaskLabel(String taskName) {
+        String clean = formatTaskTitle(taskName);
+        if (clean.isEmpty()) return "Task";
+        return clean.length() > 22 ? clean.substring(0, 19) + "..." : clean;
+    }
+
+    public static void saveWidgetTasksCache(Context context, String tasksJson) {
+        if (context == null || tasksJson == null) return;
+        context.getApplicationContext()
+            .getSharedPreferences(PREFS_BG_SYNC, Context.MODE_PRIVATE)
+            .edit()
+            .putString("widgetTasksJson", tasksJson)
+            .apply();
+    }
+
+    public static String getWidgetTasksCache(Context context) {
+        if (context == null) return "[]";
+        return context.getApplicationContext()
+            .getSharedPreferences(PREFS_BG_SYNC, Context.MODE_PRIVATE)
+            .getString("widgetTasksJson", "[]");
+    }
+
+    private static void updateWidgetCacheWithAddedTasks(Context appCtx, JSONArray addedTasks) {
+        if (addedTasks == null || addedTasks.length() == 0) return;
+        try {
+            JSONArray existing = new JSONArray(getWidgetTasksCache(appCtx));
+            JSONArray next = new JSONArray();
+            for (int i = 0; i < addedTasks.length(); i++) {
+                next.put(addedTasks.getJSONObject(i));
+            }
+            for (int i = 0; i < existing.length(); i++) {
+                next.put(existing.getJSONObject(i));
+            }
+            saveWidgetTasksCache(appCtx, next.toString());
+            FaioraQuickAddWidgetProvider.updateAllWidgets(appCtx);
+        } catch (Exception ignored) {}
+    }
+
+    private static void updateWidgetCacheOnAction(Context appCtx, String taskId, String actionId) {
+        try {
+            JSONArray existing = new JSONArray(getWidgetTasksCache(appCtx));
+            JSONArray next = new JSONArray();
+            for (int i = 0; i < existing.length(); i++) {
+                JSONObject obj = existing.optJSONObject(i);
+                if (obj == null) continue;
+                if (taskId.equals(obj.optString("id", ""))) {
+                    if ("complete_task".equals(actionId)) {
+                        continue; // remove completed task from widget preview
+                    }
+                    if ("snooze_1h".equals(actionId)) {
+                        long now = System.currentTimeMillis();
+                        long baseMs = now;
+                        long parsed = parseDueTimestamp(obj.optString("dueDate", ""), obj.optString("dueTime", ""));
+                        if (parsed > baseMs) baseMs = parsed;
+                        Date d = new Date(baseMs + 60L * 60L * 1000L);
+                        obj.put("dueDate", new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(d));
+                        obj.put("dueTime", new SimpleDateFormat("HH:mm", Locale.US).format(d));
+                    } else if ("tomorrow".equals(actionId)) {
+                        Calendar cal = Calendar.getInstance();
+                        cal.add(Calendar.DAY_OF_YEAR, 1);
+                        obj.put("dueDate", new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.getTime()));
+                        obj.put("dueTime", "10:00");
+                    }
+                }
+                next.put(obj);
+            }
+            saveWidgetTasksCache(appCtx, next.toString());
+            FaioraQuickAddWidgetProvider.updateAllWidgets(appCtx);
+        } catch (Exception ignored) {}
+    }
+
+    // (2026-07-13) Support multiline batch add + named instant toasts. Prev: single line only
     public static void addTaskInBackground(
         Context context,
         String rawText,
@@ -240,25 +319,31 @@ public final class FaioraBackgroundTaskSync {
         boolean showToasts,
         Runnable onFinished
     ) {
-        if (context == null) {
+        if (context == null || rawText == null) {
             if (onFinished != null) onFinished.run();
             return;
         }
         final Context appCtx = context.getApplicationContext();
-        final String cleanText = formatTaskTitle(rawText);
-        if (cleanText.isEmpty()) {
+        String[] rawLines = rawText.split("\\r?\\n");
+        final java.util.List<String> lines = new java.util.ArrayList<>();
+        for (String line : rawLines) {
+            String formatted = formatTaskTitle(line);
+            if (!formatted.isEmpty()) lines.add(formatted);
+        }
+        if (lines.isEmpty()) {
             if (onFinished != null) onFinished.run();
             return;
         }
 
+        final String firstDisplay = shortTaskLabel(lines.get(0));
         if (showToasts) {
-            showSystemToast(appCtx, "Adding task...");
+            showSystemToast(
+                appCtx,
+                lines.size() == 1 ? ("Adding " + firstDisplay + "...") : ("Adding " + lines.size() + " Tasks...")
+            );
         }
 
         final long now = System.currentTimeMillis();
-        final String rand = Long.toString(10000 + new Random().nextInt(89999), 36);
-        final String taskId = "qt_" + now + "_" + rand;
-
         final String finalDueDate;
         final String finalDueTime;
         if (dueDate == null) {
@@ -280,12 +365,14 @@ public final class FaioraBackgroundTaskSync {
         final JSONObject finalRems = reminders != null ? reminders : defaultReminders();
         final String finalSecId = pinned ? "" : (notepadSectionId != null ? notepadSectionId : "");
 
-        EXECUTOR.execute(() -> {
-            boolean synced = false;
+        final JSONArray newTasksArr = new JSONArray();
+        for (int i = 0; i < lines.size(); i++) {
             try {
+                String rand = Long.toString(10000 + new Random().nextInt(89999), 36);
+                String taskId = "qt_" + (now + i) + "_" + rand;
                 JSONObject taskObj = new JSONObject();
                 taskObj.put("id", taskId);
-                taskObj.put("text", cleanText);
+                taskObj.put("text", lines.get(i));
                 taskObj.put("dueDate", finalDueDate);
                 taskObj.put("dueTime", finalDueTime);
                 if (dueTimestamp > 0) taskObj.put("dueTimestamp", dueTimestamp);
@@ -300,13 +387,20 @@ public final class FaioraBackgroundTaskSync {
                 else taskObj.put("notepadSectionId", JSONObject.NULL);
                 taskObj.put("completed", false);
                 taskObj.put("completedAt", JSONObject.NULL);
-                taskObj.put("createdAt", now);
-                taskObj.put("updatedAt", now);
+                taskObj.put("createdAt", now + i);
+                taskObj.put("updatedAt", now + i);
+                newTasksArr.put(taskObj);
+            } catch (Exception ignored) {}
+        }
 
-                synced = pushTaskToFirestore(appCtx, taskObj);
+        updateWidgetCacheWithAddedTasks(appCtx, newTasksArr);
+
+        EXECUTOR.execute(() -> {
+            boolean synced = false;
+            try {
+                synced = pushTasksBatchToFirestore(appCtx, newTasksArr);
             } catch (Exception ignored) {}
 
-            // Always store in pending queue (deduped by taskId in index.html) so local UI updates instantly
             try {
                 SharedPreferences sp = appCtx.getSharedPreferences(TaskActionReceiver.PREFS_ACTIONS, Context.MODE_PRIVATE);
                 JSONArray arr;
@@ -315,24 +409,31 @@ public final class FaioraBackgroundTaskSync {
                 } catch (Exception e) {
                     arr = new JSONArray();
                 }
-                JSONObject entry = new JSONObject();
-                entry.put("taskId", taskId);
-                entry.put("action", "add_new");
-                entry.put("text", cleanText);
-                entry.put("dueDate", finalDueDate);
-                entry.put("dueTime", finalDueTime);
-                entry.put("categories", finalCats);
-                entry.put("reminders", finalRems);
-                entry.put("pinned", pinned);
-                if (!finalSecId.isEmpty()) entry.put("notepadSectionId", finalSecId);
-                entry.put("syncedToCloud", synced);
-                entry.put("timestamp", now);
-                arr.put(entry);
+                for (int i = 0; i < newTasksArr.length(); i++) {
+                    JSONObject t = newTasksArr.optJSONObject(i);
+                    if (t == null) continue;
+                    JSONObject entry = new JSONObject();
+                    entry.put("taskId", t.optString("id"));
+                    entry.put("action", "add_new");
+                    entry.put("text", t.optString("text"));
+                    entry.put("dueDate", finalDueDate);
+                    entry.put("dueTime", finalDueTime);
+                    entry.put("categories", finalCats);
+                    entry.put("reminders", finalRems);
+                    entry.put("pinned", pinned);
+                    if (!finalSecId.isEmpty()) entry.put("notepadSectionId", finalSecId);
+                    entry.put("syncedToCloud", synced);
+                    entry.put("timestamp", now + i);
+                    arr.put(entry);
+                }
                 sp.edit().putString(TaskActionReceiver.KEY_ACTIONS, arr.toString()).apply();
             } catch (Exception ignored) {}
 
             if (showToasts) {
-                showSystemToast(appCtx, synced ? "Task added." : "Task saved.");
+                String doneMsg = lines.size() == 1
+                    ? (synced ? ("Task " + firstDisplay + " Added") : ("Task " + firstDisplay + " Saved"))
+                    : (synced ? (lines.size() + " Tasks Added") : (lines.size() + " Tasks Saved"));
+                showSystemToast(appCtx, doneMsg);
             }
             if (onFinished != null) {
                 MAIN_HANDLER.post(onFinished);
@@ -340,24 +441,36 @@ public final class FaioraBackgroundTaskSync {
         });
     }
 
-    // (2026-07-13) Sync notification actions (complete/snooze/tomorrow) in bg. Prev: waited for open
-    public static void applyTaskActionInBackground(Context context, String taskId, String actionId, Runnable onFinished) {
+    // (2026-07-13) Instant + completion named toasts for notif actions. Prev: generic text
+    public static void applyTaskActionInBackground(Context context, String taskId, String taskName, String actionId, Runnable onFinished) {
         if (context == null || taskId == null || taskId.isEmpty() || actionId == null) {
             if (onFinished != null) onFinished.run();
             return;
         }
         final Context appCtx = context.getApplicationContext();
+        final String display = shortTaskLabel(taskName);
+
+        if ("complete_task".equals(actionId)) {
+            showSystemToast(appCtx, "Completing " + display + "...");
+        } else if ("snooze_1h".equals(actionId)) {
+            showSystemToast(appCtx, "Postponing " + display + "...");
+        } else if ("tomorrow".equals(actionId)) {
+            showSystemToast(appCtx, "Moving " + display + "...");
+        }
+
+        updateWidgetCacheOnAction(appCtx, taskId, actionId);
+
         EXECUTOR.execute(() -> {
             boolean synced = false;
             try {
                 synced = mutateTaskInFirestore(appCtx, taskId, actionId);
             } catch (Exception ignored) {}
             if ("complete_task".equals(actionId)) {
-                showSystemToast(appCtx, synced ? "Task completed." : "Marked completed.");
+                showSystemToast(appCtx, synced ? ("Task " + display + " Completed") : (display + " Marked Completed"));
             } else if ("snooze_1h".equals(actionId)) {
-                showSystemToast(appCtx, "Postponed +1hr.");
+                showSystemToast(appCtx, display + " Postponed +1hr");
             } else if ("tomorrow".equals(actionId)) {
-                showSystemToast(appCtx, "Moved to Tomorrow.");
+                showSystemToast(appCtx, display + " Moved To Tomorrow");
             }
             if (onFinished != null) {
                 MAIN_HANDLER.post(onFinished);
@@ -434,7 +547,8 @@ public final class FaioraBackgroundTaskSync {
         return idToken;
     }
 
-    private static boolean pushTaskToFirestore(Context appCtx, JSONObject newTask) {
+    private static boolean pushTasksBatchToFirestore(Context appCtx, JSONArray newTasks) {
+        if (newTasks == null || newTasks.length() == 0) return false;
         SharedPreferences sp = appCtx.getSharedPreferences(PREFS_BG_SYNC, Context.MODE_PRIVATE);
         String uid = sp.getString("uid", "");
         String collection = sp.getString("collection", "tasks");
@@ -453,19 +567,23 @@ public final class FaioraBackgroundTaskSync {
 
         JSONObject updatedQtField = new JSONObject();
 
-        // (2026-07-13) Keep toFirestoreValue inside try block. Prev: unhandled Exception
+        // (2026-07-13) Keep toFirestoreValue inside try block for batch tasks. Prev: single task
         try {
-            JSONObject newFsTaskVal = toFirestoreValue(newTask);
             if (qtField != null && qtField.has("mapValue")) {
                 JSONObject mapFields = qtField.getJSONObject("mapValue").optJSONObject("fields");
                 if (mapFields == null) mapFields = new JSONObject();
-                mapFields.put(newTask.getString("id"), newFsTaskVal);
+                for (int i = 0; i < newTasks.length(); i++) {
+                    JSONObject t = newTasks.getJSONObject(i);
+                    mapFields.put(t.getString("id"), toFirestoreValue(t));
+                }
                 JSONObject mv = new JSONObject();
                 mv.put("fields", mapFields);
                 updatedQtField.put("mapValue", mv);
             } else {
                 JSONArray nextValues = new JSONArray();
-                nextValues.put(newFsTaskVal);
+                for (int i = 0; i < newTasks.length(); i++) {
+                    nextValues.put(toFirestoreValue(newTasks.getJSONObject(i)));
+                }
                 if (qtField != null && qtField.has("arrayValue")) {
                     JSONArray oldValues = qtField.getJSONObject("arrayValue").optJSONArray("values");
                     if (oldValues != null) {

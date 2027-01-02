@@ -99,6 +99,14 @@ final class NativeAlarmBridge {
         FaioraQuickAddWidgetProvider.updateAllWidgets(appCtx);
     }
 
+    // (2026-07-13) Sync upcoming tasks cache for 2x2 & 4x2 card widgets. Prev: none
+    @JavascriptInterface
+    public void syncWidgetTasks(String tasksJson) {
+        Context appCtx = activity.getApplicationContext();
+        FaioraBackgroundTaskSync.saveWidgetTasksCache(appCtx, tasksJson);
+        FaioraQuickAddWidgetProvider.updateAllWidgets(appCtx);
+    }
+
     // (2026-07-13) Open Faiora widget customization screen from app. Prev: none
     @JavascriptInterface
     public void openWidgetConfig() {

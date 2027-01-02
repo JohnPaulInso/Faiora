@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- (2026-07-13) Task Schedule 2x2 Card widget layout (inspired by Pic 5). Prev: none -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_schedule_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="2dp">
+
+    <ImageView
+        android:id="@+id/widget_schedule_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingLeft="12dp"
+        android:paddingTop="10dp"
+        android:paddingRight="12dp"
+        android:paddingBottom="10dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="26dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/widget_schedule_date"
+                android:layout_width="0dp"
+                android:layout_height="22dp"
+                android:layout_weight="1"
+                android:contentDescription="Today"
+                android:scaleType="fitStart" />
+
+            <ImageView
+                android:id="@+id/widget_schedule_add"
+                android:layout_width="32dp"
+                android:layout_height="22dp"
+                android:background="@drawable/bg_preview_chip_orange"
+                android:contentDescription="@string/widget_hint_add_task"
+                android:padding="3dp"
+                android:src="@drawable/ic_widget_add" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/widget_schedule_pills_img"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="6dp"
+            android:layout_weight="1"
+            android:contentDescription="Task schedule pills"
+            android:scaleType="fitStart" />
+    </LinearLayout>
+</FrameLayout>

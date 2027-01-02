@@ -111,9 +111,9 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
     }
 
     private void buildUi(boolean focusReminders) {
-        // (2026-07-13) 50% black translucent backdrop for focus. Prev: faint dim
+        // (2026-07-13) Darker 65% black translucent backdrop for focus. Prev: 50% (#80000000)
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#80000000"));
+        root.setBackgroundColor(Color.parseColor("#A6000000"));
         root.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.setOnClickListener(v -> finishQuick());
 
@@ -156,22 +156,23 @@ public class WidgetQuickAddActivity extends AppCompatActivity {
         inLp.rightMargin = dp(6);
         taskInput.setLayoutParams(inLp);
         taskInput.setBackground(null);
-        taskInput.setHint("Add a task...");
+        taskInput.setHint("Add a task... (Enter for new line)");
         taskInput.setHintTextColor(Color.parseColor("#64748B"));
         taskInput.setTextColor(Color.parseColor("#FFF7ED"));
         taskInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
         taskInput.setTypeface(montReg);
-        taskInput.setSingleLine(true);
-        taskInput.setImeOptions(EditorInfo.IME_ACTION_SEND);
-        taskInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        taskInput.setOnEditorActionListener((tv, actionId, event) -> {
-            if (actionId == EditorInfo.IME_ACTION_SEND || actionId == EditorInfo.IME_ACTION_DONE ||
-                (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN)) {
-                submitTask();
-                return true;
-            }
-            return false;
-        });
+        // (2026-07-13) Multiline Enter inserts newline for batch tasks. Prev: singleLine send
+        taskInput.setSingleLine(false);
+        taskInput.setMinLines(1);
+        taskInput.setMaxLines(5);
+        taskInput.setVerticalScrollBarEnabled(true);
+        taskInput.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        taskInput.setInputType(
+            InputType.TYPE_CLASS_TEXT |
+            InputType.TYPE_TEXT_FLAG_MULTI_LINE |
+            InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        );
+        taskInput.setImeOptions(EditorInfo.IME_FLAG_NO_ENTER_ACTION);
         pillCard.addView(taskInput);
 
         // Rounded glass mic button matching Faiora modal style (Pic 7)

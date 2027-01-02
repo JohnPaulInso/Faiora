@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- (2026-07-13) Widget picker preview for 2x2 Task Schedule Card. Prev: none -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="170dp"
+    android:layout_height="146dp"
+    android:layout_gravity="center"
+    android:background="@drawable/bg_preview_card"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="24dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="@font/montserrat_black"
+            android:text="Today"
+            android:textColor="#FFF7ED"
+            android:textSize="12.5sp" />
+
+        <ImageView
+            android:layout_width="30dp"
+            android:layout_height="20dp"
+            android:background="@drawable/bg_preview_chip_orange"
+            android:contentDescription="@null"
+            android:padding="2dp"
+            android:src="@drawable/ic_widget_add" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="28dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_preview_chip_orange"
+        android:fontFamily="@font/montserrat_black"
+        android:gravity="center_vertical"
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp"
+        android:text="Kuya Tepen · 10:00"
+        android:textColor="#FB923C"
+        android:textSize="10.5sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="28dp"
+        android:layout_marginTop="5dp"
+        android:background="@drawable/bg_preview_chip_dark"
+        android:fontFamily="@font/montserrat_black"
+        android:gravity="center_vertical"
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp"
+        android:text="Car Buzzer · 7:47 PM"
+        android:textColor="#FFF7ED"
+        android:textSize="10.5sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="28dp"
+        android:layout_marginTop="5dp"
+        android:background="@drawable/bg_preview_chip_dark"
+        android:fontFamily="@font/montserrat_black"
+        android:gravity="center_vertical"
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp"
+        android:text="Gate Fix · 9:50 PM"
+        android:textColor="#CBD5E1"
+        android:textSize="10.5sp" />
+</LinearLayout>

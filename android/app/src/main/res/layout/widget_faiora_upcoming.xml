@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- (2026-07-13) Upcoming Tasks 4x2 Card widget layout (inspired by Pic 4). Prev: none -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_upcoming_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="2dp">
+
+    <ImageView
+        android:id="@+id/widget_upcoming_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingLeft="14dp"
+        android:paddingTop="12dp"
+        android:paddingRight="14dp"
+        android:paddingBottom="10dp">
+
+        <!-- Header row: Faiora logo + Upcoming Tasks + Add (+) button -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="26dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:contentDescription="@string/app_name"
+                android:src="@drawable/ic_faiora_widget_logo" />
+
+            <ImageView
+                android:id="@+id/widget_upcoming_title"
+                android:layout_width="0dp"
+                android:layout_height="22dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:contentDescription="Upcoming Tasks"
+                android:scaleType="fitStart" />
+
+            <ImageView
+                android:id="@+id/widget_upcoming_add"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:contentDescription="@string/widget_hint_add_task"
+                android:padding="3dp"
+                android:src="@drawable/ic_widget_add" />
+        </LinearLayout>
+
+        <!-- Dynamic high-DPI rendered task list bitmap -->
+        <ImageView
+            android:id="@+id/widget_upcoming_list_img"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="6dp"
+            android:layout_weight="1"
+            android:contentDescription="Upcoming task items"
+            android:scaleType="fitStart" />
+    </LinearLayout>
+</FrameLayout>

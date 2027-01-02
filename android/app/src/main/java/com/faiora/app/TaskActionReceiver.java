@@ -23,8 +23,9 @@ public class TaskActionReceiver extends BroadcastReceiver {
             int notificationId = intent.getIntExtra("notificationId", 0);
             String actionId = intent.getStringExtra("actionId");
             String taskId = intent.getStringExtra("taskId");
+            String taskName = intent.getStringExtra("taskText");
 
-            if (taskId == null || taskId.isEmpty()) {
+            if (taskId == null || taskId.isEmpty() || taskName == null || taskName.isEmpty()) {
                 String notificationJsonStr = intent.getStringExtra("notification");
                 if (notificationJsonStr != null && !notificationJsonStr.isEmpty()) {
                     try {
@@ -32,7 +33,14 @@ public class TaskActionReceiver extends BroadcastReceiver {
                         JSObject extra = json.getJSObject("extra");
                         if (extra == null) extra = json.getJSObject("data");
                         if (extra != null) {
-                            taskId = extra.getString("taskId");
+                            if (taskId == null || taskId.isEmpty()) taskId = extra.getString("taskId");
+                            if (taskName == null || taskName.isEmpty()) taskName = extra.getString("taskText");
+                        }
+                        if (taskName == null || taskName.isEmpty()) {
+                            String body = json.getString("body");
+                            if (body != null) {
+                                taskName = body.replaceFirst("^[^:]+:\\s*", "").trim();
+                            }
                         }
                     } catch (Exception ignored) {}
                 }
@@ -107,7 +115,7 @@ public class TaskActionReceiver extends BroadcastReceiver {
                 actSp.edit().putString(KEY_ACTIONS, array.toString()).apply();
 
                 final PendingResult pr = goAsync();
-                FaioraBackgroundTaskSync.applyTaskActionInBackground(context, taskId, actionId, pr::finish);
+                FaioraBackgroundTaskSync.applyTaskActionInBackground(context, taskId, taskName, actionId, pr::finish);
             }
         } catch (Exception ignored) {}
     }

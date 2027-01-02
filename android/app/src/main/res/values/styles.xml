@@ -37,9 +37,9 @@
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowContentOverlay">@null</item>
         <item name="android:windowNoTitle">true</item>
-        <!-- (2026-07-13) Darker 50% dim & Faiora obsidian config bg. Prev: 0.45 dim -->
+        <!-- (2026-07-13) Darker 65% backdrop dim for overlay focus. Prev: 0.50 -->
         <item name="android:backgroundDimEnabled">true</item>
-        <item name="android:backgroundDimAmount">0.50</item>
+        <item name="android:backgroundDimAmount">0.65</item>
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>

@@ -62,6 +62,8 @@ public class FaioraQuickAddWidgetProvider extends AppWidgetProvider {
         }
 
         FaioraMiniWidgetProvider.updateMiniWidgets(context);
+        FaioraUpcomingWidgetProvider.updateUpcomingWidgets(context);
+        FaioraScheduleWidgetProvider.updateScheduleWidgets(context);
     }
 
     public static void updateWidget(

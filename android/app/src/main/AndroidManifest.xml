@@ -94,6 +94,28 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/faiora_widget_info" />
         </receiver>
+        <receiver
+            android:name=".FaioraUpcomingWidgetProvider"
+            android:label="@string/widget_upcoming_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/faiora_widget_upcoming_info" />
+        </receiver>
+        <receiver
+            android:name=".FaioraScheduleWidgetProvider"
+            android:label="@string/widget_schedule_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/faiora_widget_schedule_info" />
+        </receiver>
         <activity
             android:name=".WidgetQuickAddActivity"
             android:excludeFromRecents="true"

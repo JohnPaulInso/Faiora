@@ -1,136 +1,135 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- (2026-07-13) Vertically centered adaptive Faiora Quick-Add widget layout. Prev: uncentered -->
+<!-- (2026-07-13) Vertically centered wrap-height pill container prevents stretch. Prev: match_parent -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:padding="2dp">
 
-    <!-- Dynamic theme & transparency pill background bitmap -->
-    <ImageView
-        android:id="@+id/widget_bg_image"
+    <FrameLayout
+        android:id="@+id/widget_pill_frame"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:contentDescription="@null"
-        android:scaleType="fitXY" />
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical">
 
-    <!-- Vertically centered content wrapper -->
-    <LinearLayout
-        android:id="@+id/widget_content_col"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:gravity="center_vertical"
-        android:orientation="vertical"
-        android:paddingLeft="14dp"
-        android:paddingTop="6dp"
-        android:paddingRight="12dp"
-        android:paddingBottom="6dp">
-
-        <!-- Primary Google/Chrome-style quick-add pill row -->
-        <LinearLayout
-            android:id="@+id/widget_bar_row"
+        <ImageView
+            android:id="@+id/widget_bg_image"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY" />
 
-            <!-- Faiora flame logo button -->
-            <ImageView
-                android:id="@+id/widget_logo"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:contentDescription="@string/app_name"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_faiora_widget_logo" />
-
-            <!-- Centered Montserrat prompt rendered via high-DPI bitmap -->
-            <ImageView
-                android:id="@+id/widget_hint_img"
-                android:layout_width="0dp"
-                android:layout_height="28dp"
-                android:layout_gravity="center_vertical"
-                android:layout_marginStart="10dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:contentDescription="@string/widget_hint_add_task"
-                android:scaleType="fitStart" />
-
-            <!-- Primary customizable shortcut icon -->
-            <ImageView
-                android:id="@+id/widget_shortcut_1"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:contentDescription="@string/widget_shortcut_voice"
-                android:padding="6dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_widget_mic" />
-
-            <!-- Secondary customizable shortcut icon -->
-            <ImageView
-                android:id="@+id/widget_shortcut_2"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:layout_marginStart="2dp"
-                android:contentDescription="@string/widget_shortcut_schedule"
-                android:padding="6dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_widget_schedule" />
-        </LinearLayout>
-
-        <!-- Expanded 4x2 quick schedule preset bar (hidden on smaller widgets) -->
         <LinearLayout
-            android:id="@+id/widget_expanded_row"
+            android:id="@+id/widget_content_col"
             android:layout_width="match_parent"
-            android:layout_height="32dp"
-            android:layout_marginTop="8dp"
+            android:layout_height="wrap_content"
             android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:visibility="gone">
+            android:orientation="vertical"
+            android:paddingLeft="14dp"
+            android:paddingTop="6dp"
+            android:paddingRight="12dp"
+            android:paddingBottom="6dp">
 
-            <ImageView
-                android:id="@+id/widget_chip_prio"
-                android:layout_width="0dp"
-                android:layout_height="28dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:contentDescription="Prio"
-                android:scaleType="fitCenter" />
+            <LinearLayout
+                android:id="@+id/widget_bar_row"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <ImageView
-                android:id="@+id/widget_chip_later"
-                android:layout_width="0dp"
-                android:layout_height="28dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:contentDescription="Later"
-                android:scaleType="fitCenter" />
+                <ImageView
+                    android:id="@+id/widget_logo"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:contentDescription="@string/app_name"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_faiora_widget_logo" />
 
-            <ImageView
-                android:id="@+id/widget_chip_tomm"
-                android:layout_width="0dp"
-                android:layout_height="28dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:contentDescription="Tomorrow"
-                android:scaleType="fitCenter" />
+                <ImageView
+                    android:id="@+id/widget_hint_img"
+                    android:layout_width="0dp"
+                    android:layout_height="28dp"
+                    android:layout_gravity="center_vertical"
+                    android:layout_marginStart="10dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:contentDescription="@string/widget_hint_add_task"
+                    android:scaleType="fitStart" />
 
-            <ImageView
-                android:id="@+id/widget_chip_pin"
-                android:layout_width="0dp"
-                android:layout_height="28dp"
-                android:layout_marginEnd="4dp"
-                android:layout_weight="1"
-                android:contentDescription="Pinned"
-                android:scaleType="fitCenter" />
+                <ImageView
+                    android:id="@+id/widget_shortcut_1"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:contentDescription="@string/widget_shortcut_voice"
+                    android:padding="6dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_widget_mic" />
 
-            <ImageView
-                android:id="@+id/widget_chip_config"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:contentDescription="Customize widget"
-                android:padding="5dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_widget_tune" />
+                <ImageView
+                    android:id="@+id/widget_shortcut_2"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginStart="2dp"
+                    android:contentDescription="@string/widget_shortcut_schedule"
+                    android:padding="6dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_widget_schedule" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/widget_expanded_row"
+                android:layout_width="match_parent"
+                android:layout_height="32dp"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/widget_chip_prio"
+                    android:layout_width="0dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:contentDescription="Prio"
+                    android:scaleType="fitCenter" />
+
+                <ImageView
+                    android:id="@+id/widget_chip_later"
+                    android:layout_width="0dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:contentDescription="Later"
+                    android:scaleType="fitCenter" />
+
+                <ImageView
+                    android:id="@+id/widget_chip_tomm"
+                    android:layout_width="0dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:contentDescription="Tomorrow"
+                    android:scaleType="fitCenter" />
+
+                <ImageView
+                    android:id="@+id/widget_chip_pin"
+                    android:layout_width="0dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:contentDescription="Pinned"
+                    android:scaleType="fitCenter" />
+
+                <ImageView
+                    android:id="@+id/widget_chip_config"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:contentDescription="Customize widget"
+                    android:padding="5dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_widget_tune" />
+            </LinearLayout>
         </LinearLayout>
-    </LinearLayout>
+    </FrameLayout>
 </FrameLayout>
